@@ -1,0 +1,429 @@
+---
+title: "Packages"
+description: "Package declaration, imports, static imports, CLASSPATH, JAR files, module system (Java 9+), and module-info.java — organizing and modularizing Java code"
+topic: "oop"
+order: 9
+difficulty: "beginner"
+estimatedMinutes: 18
+tags: ["packages", "import", "static-import", "CLASSPATH", "JAR", "modules", "module-info", "JPMS"]
+---
+
+# Packages
+
+Packages are Java's way of organizing classes into namespaces. They seem simple — `package com.company.project;` — but interviewers test the implications: "What's the default package and why shouldn't you use it?" "How does CLASSPATH work?" "What changed with the module system in Java 9?" The module system (JPMS) in particular is increasingly relevant for interviews at companies running modern Java.
+
+---
+
+## Package Declaration
+
+Every `.java` file can declare which package it belongs to — must be the **first statement** (before imports):
+
+```java
+package com.mycompany.inventory;   // Must be first line (ignoring comments)
+
+import java.util.List;              // After package declaration
+
+public class Product {
+    // Class belongs to com.mycompany.inventory package
+}
+```
+
+**File must match the package path:**
+```
+src/
+└── com/
+    └── mycompany/
+        └── inventory/
+            └── Product.java    ← package com.mycompany.inventory
+```
+
+**Naming conventions:**
+- All lowercase
+- Reverse domain name: `com.google.guava`, `org.apache.commons`
+- Company projects: `com.company.project.module`
+- No starting with `java.` or `javax.` — reserved for the JDK
+
+---
+
+## Import Statement
+
+```java
+// Import a specific class
+import java.util.ArrayList;
+import java.util.HashMap;
+
+// Import all classes from a package (wildcard)
+import java.util.*;        // Imports all classes in java.util
+                            // Does NOT import sub-packages (java.util.concurrent)
+
+// Fully qualified name (no import needed)
+java.util.List<String> list = new java.util.ArrayList<>();
+```
+
+**What `*` does NOT do:**
+- Does NOT import sub-packages: `import java.util.*` does NOT include `java.util.concurrent.*`
+- Does NOT affect performance — the compiler resolves to specific classes
+- Does NOT import static members — use `static import` for those
+
+### Handling Name Conflicts
+
+```java
+// Both packages have a Date class
+import java.util.Date;
+// import java.sql.Date;    // Compiler error — ambiguous
+
+// Solution 1: Import one, fully qualify the other
+import java.util.Date;
+
+Date utilDate = new Date();                          // java.util.Date
+java.sql.Date sqlDate = new java.sql.Date(0L);     // Fully qualified
+```
+
+---
+
+## Static Import
+
+Import static members (methods and fields) so you can use them without the class name:
+
+```java
+// Without static import
+double x = Math.sqrt(Math.pow(3, 2) + Math.pow(4, 2));
+System.out.println(Integer.MAX_VALUE);
+
+// With static import
+import static java.lang.Math.*;
+import static java.lang.System.out;
+import static java.lang.Integer.MAX_VALUE;
+
+double x = sqrt(pow(3, 2) + pow(4, 2));   // Cleaner
+out.println(MAX_VALUE);
+
+// Common uses
+import static org.junit.jupiter.api.Assertions.*;   // assertEquls, assertTrue, etc.
+import static java.util.Collections.*;              // emptyList, singletonList, etc.
+import static java.util.stream.Collectors.*;         // toList, groupingBy, etc.
+```
+
+<Callout type="warning" title="Don't Overuse">
+Static imports hurt readability when overused. `sqrt(x)` is clear because `Math.sqrt` is well-known. But `of("a", "b")` is ambiguous — is it `List.of`, `Set.of`, `Map.of`? Only static-import methods that are universally recognized or heavily used (like JUnit assertions).
+</Callout>
+
+---
+
+## Common Packages
+
+| Package | Contents | Examples |
+|---------|----------|---------|
+| `java.lang` | Core classes (auto-imported) | `String`, `Integer`, `Object`, `System`, `Math`, `Thread` |
+| `java.util` | Collections, utilities | `ArrayList`, `HashMap`, `Optional`, `Date` |
+| `java.io` | I/O streams | `File`, `InputStream`, `BufferedReader` |
+| `java.nio` | New I/O | `Path`, `Files`, `ByteBuffer` |
+| `java.net` | Networking | `URL`, `HttpURLConnection`, `Socket` |
+| `java.sql` | Database access | `Connection`, `Statement`, `ResultSet` |
+| `java.time` | Date/Time (Java 8+) | `LocalDate`, `Instant`, `Duration` |
+| `java.util.concurrent` | Concurrency | `ExecutorService`, `ConcurrentHashMap`, `Future` |
+| `java.util.stream` | Stream API | `Stream`, `Collectors` |
+| `java.util.function` | Functional interfaces | `Predicate`, `Function`, `Consumer` |
+
+**`java.lang` is automatically imported** — you never need to write `import java.lang.String;`.
+
+---
+
+## Package Access Control
+
+```java
+package com.myapp.service;
+
+public class UserService {      // Accessible from anywhere
+    String internalData;          // Package-private — only com.myapp.service
+    protected void helper() {}   // Package + subclasses
+    private void secret() {}     // Only this class
+}
+```
+
+Package-level access (no modifier) means **only classes in the same package** can access the member. This is important for encapsulation — you can expose internal utilities to other classes in your package without making them public.
+
+---
+
+## CLASSPATH
+
+The CLASSPATH tells the JVM where to find compiled classes:
+
+```bash
+# Command line
+java -cp /path/to/classes:/path/to/lib.jar com.myapp.Main
+
+# Environment variable
+export CLASSPATH=/path/to/classes:/path/to/lib.jar
+
+# Current directory is NOT included by default (unlike some assumptions)
+java -cp . com.myapp.Main     # Explicit current directory
+```
+
+**CLASSPATH resolution:**
+1. Bootstrap classloader: `java.base` module (core JDK classes)
+2. Platform classloader: platform modules
+3. Application classloader: your `-cp` or `CLASSPATH`
+
+<Callout type="info" title="Modern Java">
+With build tools (Maven, Gradle) and IDEs, you rarely set CLASSPATH manually. Maven manages dependencies in `pom.xml` and constructs the classpath automatically. But understanding CLASSPATH is important for troubleshooting `ClassNotFoundException` and `NoClassDefFoundError`.
+</Callout>
+
+---
+
+## JAR Files
+
+A JAR (Java Archive) is a ZIP file containing compiled `.class` files and metadata:
+
+```bash
+# Create a JAR
+jar cf myapp.jar -C build/classes .
+
+# Create an executable JAR
+jar cfe myapp.jar com.myapp.Main -C build/classes .
+# -e sets the entry point (Main-Class in MANIFEST.MF)
+
+# Run a JAR
+java -jar myapp.jar
+
+# List contents
+jar tf myapp.jar
+
+# Extract
+jar xf myapp.jar
+```
+
+**JAR structure:**
+```
+myapp.jar
+├── META-INF/
+│   └── MANIFEST.MF        ← Metadata (Main-Class, version, etc.)
+├── com/
+│   └── myapp/
+│       ├── Main.class
+│       ├── Service.class
+│       └── util/
+│           └── Helper.class
+└── resources/
+    └── config.properties
+```
+
+---
+
+## Module System — JPMS (Java 9+)
+
+The Java Platform Module System adds a layer ABOVE packages for **strong encapsulation** and **explicit dependencies**:
+
+```
+┌─────────────────────────────────────────────┐
+│  MODULE (Java 9+)                            │
+│  ┌────────────────┐  ┌────────────────────┐ │
+│  │  PACKAGE A      │  │  PACKAGE B          │ │
+│  │  ┌──────────┐  │  │  ┌──────────────┐  │ │
+│  │  │ Class A1 │  │  │  │ Class B1     │  │ │
+│  │  │ Class A2 │  │  │  │ Class B2     │  │ │
+│  │  └──────────┘  │  │  └──────────────┘  │ │
+│  └────────────────┘  └────────────────────┘ │
+│                                              │
+│  module-info.java:                           │
+│    exports package.a;   ← A is public       │
+│    // B is NOT exported — hidden             │
+│    requires other.module;                    │
+└──────────────────────────────────────────────┘
+```
+
+### module-info.java
+
+```java
+// File: src/module-info.java
+module com.myapp.inventory {
+    // What this module exposes to others
+    exports com.myapp.inventory.api;        // Public API
+    exports com.myapp.inventory.model;      // Domain model
+
+    // What this module needs from others
+    requires java.sql;                       // Database access
+    requires java.logging;                   // Logging
+    requires transitive com.myapp.common;   // Also makes common available to MY consumers
+
+    // For reflection (frameworks like Spring)
+    opens com.myapp.inventory.model to com.fasterxml.jackson.databind;
+
+    // Service provider
+    provides com.myapp.spi.Storage with com.myapp.inventory.DbStorage;
+    uses com.myapp.spi.Formatter;
+}
+```
+
+**Key directives:**
+
+| Directive | Meaning |
+|-----------|---------|
+| `exports pkg` | Makes package accessible to other modules |
+| `requires mod` | This module depends on another module |
+| `requires transitive mod` | Dependency is inherited by consumers |
+| `opens pkg` | Allows runtime reflection access (for frameworks) |
+| `opens pkg to mod` | Reflection access only for specific module |
+| `provides X with Y` | Service provider implementation |
+| `uses X` | Service consumer |
+
+<Callout type="tip" title="Interview Tip">
+"What problem does the module system solve?" — Before Java 9, any public class was accessible to any other class on the classpath. There was no way to have a public class that was only visible within your library. Modules add strong encapsulation: you can have public classes that are NOT exported — truly internal APIs that other modules can't use, even via reflection (without `opens`).
+</Callout>
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Default package = no package declaration**
+```java
+// File: Main.java (no package declaration)
+public class Main { }
+// This class is in the "default package" — can't be imported by other packages
+// Never use the default package in production code
+```
+
+**2. Wildcard import doesn't include sub-packages**
+```java
+import java.util.*;             // Does NOT include java.util.concurrent.*
+import java.util.concurrent.*;  // Must import separately
+```
+
+**3. Static import ambiguity**
+```java
+import static java.util.List.of;
+import static java.util.Set.of;
+// Compiler error — ambiguous 'of' method
+```
+
+**4. Module system breaks reflection**
+```java
+// Pre-Java 9: any public class can be reflected on
+// Java 9+: module must 'opens' package for reflection
+// Spring/Hibernate need 'opens' directives or --add-opens JVM flags
+```
+
+---
+
+## Comparisons
+
+| Feature | Package | Module (Java 9+) |
+|---------|---------|------------------|
+| Granularity | Group of classes | Group of packages |
+| Encapsulation | Access modifiers only | exports/opens control |
+| Dependencies | Implicit (classpath) | Explicit (requires) |
+| Reflection control | None | opens directive |
+| File | Package statement in .java | module-info.java |
+| Required | Yes (for production) | No (unnamed module for classpath) |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What is the default package and why shouldn't you use it?"**
+
+> The default package is when a class has no `package` declaration. Classes in the default package can't be imported by classes in named packages. It makes code non-modular and breaks as soon as you need to reference the class from another package. Always use a named package.
+
+**Q2: "What's the difference between `import java.util.*` and `import java.util.List`?"**
+
+> `java.util.*` imports all top-level classes in `java.util` — but NOT sub-packages like `java.util.concurrent`. `java.util.List` imports only the List class. Performance is identical — wildcard imports don't load more classes. The debate is about code clarity: explicit imports make dependencies visible, wildcard imports reduce clutter.
+
+**Q3: "What does the Java Module System (JPMS) add over packages?"**
+
+> JPMS adds strong encapsulation and explicit dependencies at a level above packages. With packages alone, any `public` class is accessible to all. With modules, you can have public classes that are NOT exported — truly internal. Dependencies are declared in `module-info.java` with `requires`, so missing dependencies fail at startup, not at runtime.
+
+**Q4: "What is the CLASSPATH?"**
+
+> The CLASSPATH tells the JVM where to find compiled classes and JARs. It's a list of directories and JAR files. The application classloader uses it to load your classes. `ClassNotFoundException` usually means the class isn't on the classpath. Modern projects use Maven/Gradle to manage it automatically.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="Does 'import java.util.*' import java.util.concurrent classes?"
+  options={[
+    { text: "Yes — * imports everything recursively" },
+    { text: "No — wildcard only imports the direct package, not sub-packages", correct: true, explanation: "import java.util.* imports ArrayList, HashMap, List, etc. — all classes directly in java.util. It does NOT import java.util.concurrent.* or any other sub-package. Each sub-package needs its own import." },
+    { text: "Yes — but only the commonly used ones" },
+    { text: "Only if you add -recursive flag" }
+  ]}
+/>
+
+<Quiz
+  question="Which package is automatically imported in every Java file?"
+  options={[
+    { text: "java.util" },
+    { text: "java.lang", correct: true, explanation: "java.lang is automatically imported — it contains String, Object, System, Math, Integer, Thread, etc. You never need to write 'import java.lang.String;'. All other packages require explicit imports." },
+    { text: "java.io" },
+    { text: "java.base" }
+  ]}
+/>
+
+<Quiz
+  question="What does 'exports' do in module-info.java?"
+  options={[
+    { text: "Makes all classes in the module public" },
+    { text: "Makes a specific package accessible to other modules", correct: true, explanation: "'exports com.myapp.api' makes that package's public classes accessible to other modules. Non-exported packages are hidden — even public classes can't be accessed from outside the module. This is stronger encapsulation than access modifiers alone." },
+    { text: "Exports the JAR file to Maven Central" },
+    { text: "Copies classes to another module" }
+  ]}
+/>
+
+<Quiz
+  question="Can a class in the default package import a class from a named package?"
+  options={[
+    { text: "No — classes in default package can't use imports" },
+    { text: "Yes — default package classes can import named package classes", correct: true, explanation: "Classes in the default package CAN import and use classes from named packages. The reverse is impossible — named packages can't import from the default package. This one-way limitation is why the default package should be avoided." },
+    { text: "Only with static import" },
+    { text: "Only in the same JAR" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="oop"
+  cards={[
+    {
+      front: "What is the default package?",
+      back: "A class with no package declaration. Can't be imported by named packages. Never use in production. Exists only for quick scripts and learning."
+    },
+    {
+      front: "Does import * include sub-packages?",
+      back: "No. import java.util.* imports classes in java.util only, NOT java.util.concurrent or any sub-package. Each must be imported separately."
+    },
+    {
+      front: "Which package is auto-imported?",
+      back: "java.lang — contains String, Object, System, Math, Integer, Thread, etc. No import statement needed for these classes."
+    },
+    {
+      front: "What is JPMS (Java Module System)?",
+      back: "Java 9+ module system. Adds strong encapsulation (exports controls visibility) and explicit dependencies (requires). module-info.java declares the module's contract. Solves JAR hell."
+    },
+    {
+      front: "What does 'opens' do in module-info?",
+      back: "Allows runtime reflection access to a package. Needed by frameworks like Spring, Hibernate, Jackson that use reflection. Without it, reflecting on non-exported packages fails."
+    },
+    {
+      front: "What is a JAR file?",
+      back: "Java Archive — a ZIP file containing compiled .class files and META-INF/MANIFEST.MF. Can be executable (java -jar). Used for distributing libraries and applications."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **`import java.util.*` does NOT import sub-packages** — each package level needs its own import. Wildcard doesn't affect performance.
+
+2. **`java.lang` is auto-imported** — String, Object, System, Math, Integer are always available without an import statement.
+
+3. **The module system (Java 9+) adds encapsulation above packages** — `exports` controls which packages are visible. Non-exported public classes are truly hidden from other modules.
+
+4. **Never use the default package in production** — classes without a `package` declaration can't be imported by other packages, making them impossible to reference.
+
+5. **Static imports improve readability for well-known methods** (JUnit assertions, Collections utilities) but hurt readability when overused or with ambiguous names.

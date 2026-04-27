@@ -1,0 +1,511 @@
+---
+title: "Encapsulation"
+description: "Access modifiers, getters/setters, data hiding, JavaBeans, POJOs, immutable classes, and Records — controlling what the outside world can see and change"
+topic: "oop"
+order: 3
+difficulty: "beginner"
+estimatedMinutes: 20
+tags: ["encapsulation", "access-modifiers", "getters", "setters", "POJO", "JavaBeans", "immutable", "records"]
+---
+
+# Encapsulation
+
+Encapsulation is the OOP principle of **bundling data with the methods that operate on it** and **restricting direct access** to the data. Interviewers test it because it's the foundation of API design — every library you use depends on encapsulation to protect its internals. If you can't explain the four access levels, the difference between a POJO and a JavaBean, or how to create an immutable class, you're missing fundamentals that affect every class you write.
+
+---
+
+## Access Modifiers
+
+Java has **four access levels** — from most restrictive to least:
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  ACCESS MODIFIER VISIBILITY                                   │
+├──────────┬──────────┬────────────┬──────────┬────────────────┤
+│ Modifier │ Class    │ Package    │ Subclass │ World (other   │
+│          │ itself   │ (same pkg) │ (any pkg)│ packages)      │
+├──────────┼──────────┼────────────┼──────────┼────────────────┤
+│ private  │    ✓     │     ✗      │    ✗     │      ✗         │
+│ default  │    ✓     │     ✓      │    ✗     │      ✗         │
+│ protected│    ✓     │     ✓      │    ✓     │      ✗         │
+│ public   │    ✓     │     ✓      │    ✓     │      ✓         │
+└──────────┴──────────┴────────────┴──────────┴────────────────┘
+```
+
+<Playground
+  title="Access Modifiers in Action"
+  description="Each modifier controls a different scope of visibility"
+  code={`public class Main {
+    private int privateField = 1;       // Only this class
+    int defaultField = 2;               // Same package only (no keyword)
+    protected int protectedField = 3;   // Same package + subclasses anywhere
+    public int publicField = 4;         // Everywhere
+
+    public static void main(String[] args) {
+        Main obj = new Main();
+        // All accessible within the same class
+        System.out.println(obj.privateField);    // 1
+        System.out.println(obj.defaultField);     // 2
+        System.out.println(obj.protectedField);   // 3
+        System.out.println(obj.publicField);       // 4
+    }
+}`}
+/>
+
+**What can have access modifiers:**
+
+| Element | private | default | protected | public |
+|---------|---------|---------|-----------|--------|
+| Top-level class | No | Yes | No | Yes |
+| Inner class | Yes | Yes | Yes | Yes |
+| Constructor | Yes | Yes | Yes | Yes |
+| Method | Yes | Yes | Yes | Yes |
+| Field | Yes | Yes | Yes | Yes |
+
+<Callout type="tip" title="Interview Tip">
+"What is the default access modifier?" — There is no keyword for it. It's the absence of a modifier, sometimes called "package-private." Don't say "default" is a keyword for access — `default` is used in `switch` and interface default methods, not for access control.
+</Callout>
+
+---
+
+## Getters and Setters
+
+Encapsulation means making fields `private` and providing controlled access through methods:
+
+```java
+public class Temperature {
+    private double celsius;
+
+    // Getter — provides read access
+    public double getCelsius() {
+        return celsius;
+    }
+
+    // Setter — provides write access with validation
+    public void setCelsius(double celsius) {
+        if (celsius < -273.15) {
+            throw new IllegalArgumentException("Below absolute zero!");
+        }
+        this.celsius = celsius;
+    }
+
+    // Derived getter — computed from internal state
+    public double getFahrenheit() {
+        return celsius * 9.0 / 5.0 + 32;
+    }
+}
+```
+
+**Why not just use public fields?**
+
+| Public fields | Getters/setters |
+|---------------|-----------------|
+| No validation | Can validate in setter |
+| Can't change internal representation later | Can change internals without breaking API |
+| Can't add logging or triggers | Can add side effects (notify, log) |
+| No read-only or write-only control | Can make read-only (only getter) |
+| Breaks encapsulation | Preserves encapsulation |
+
+---
+
+## Data Hiding
+
+Encapsulation isn't just about getters/setters — it's about **hiding implementation details**:
+
+```java
+// BAD — internal structure exposed
+public class UserList {
+    public ArrayList<User> users = new ArrayList<>();  // Anyone can replace the list!
+}
+
+// GOOD — internal structure hidden
+public class UserList {
+    private final List<User> users = new ArrayList<>();
+
+    public void addUser(User user) {
+        if (user == null) throw new IllegalArgumentException("User cannot be null");
+        users.add(user);
+    }
+
+    public User getUser(int index) {
+        return users.get(index);
+    }
+
+    public int size() {
+        return users.size();
+    }
+
+    // Returns an unmodifiable view — can't modify through this reference
+    public List<User> getUsers() {
+        return Collections.unmodifiableList(users);
+    }
+}
+```
+
+---
+
+## JavaBeans Convention
+
+A **JavaBean** follows these conventions (used by frameworks like Spring, JPA, Jackson):
+
+```java
+public class UserBean implements Serializable {
+    // 1. Implements Serializable (optional but traditional)
+
+    // 2. Private fields
+    private String name;
+    private int age;
+    private boolean active;
+
+    // 3. Public no-arg constructor
+    public UserBean() { }
+
+    // 4. Getters follow getName() pattern
+    public String getName() { return name; }
+    public int getAge() { return age; }
+
+    // 5. Boolean getters can use isXxx()
+    public boolean isActive() { return active; }
+
+    // 6. Setters follow setName() pattern
+    public void setName(String name) { this.name = name; }
+    public void setAge(int age) { this.age = age; }
+    public void setActive(boolean active) { this.active = active; }
+}
+```
+
+**Naming conventions:**
+- Getter: `getFieldName()` (or `isFieldName()` for boolean)
+- Setter: `setFieldName(Type value)`
+- Field: `camelCase`
+- Class: `PascalCase`
+
+---
+
+## POJO (Plain Old Java Object)
+
+A **POJO** is any Java class that isn't tied to a specific framework — no special interface, no annotations required:
+
+```java
+// This is a POJO — plain Java class
+public class User {
+    private String name;
+    private int age;
+
+    public User(String name, int age) {
+        this.name = name;
+        this.age = age;
+    }
+
+    public String getName() { return name; }
+    public int getAge() { return age; }
+}
+```
+
+**POJO vs JavaBean:**
+
+| Feature | POJO | JavaBean |
+|---------|------|----------|
+| No-arg constructor | Optional | Required |
+| Serializable | Optional | Traditionally yes |
+| Getter/setter naming | Any | Must follow `getXxx`/`setXxx` |
+| Framework dependency | None | None (but follows conventions) |
+| Mutability | Either | Typically mutable |
+
+All JavaBeans are POJOs, but not all POJOs are JavaBeans.
+
+---
+
+## Immutable Classes
+
+An **immutable class** is one whose instances cannot be modified after creation. `String`, `Integer`, `LocalDate` are all immutable.
+
+**Rules for creating an immutable class:**
+
+```java
+// 1. Class is final — can't be subclassed
+public final class Money {
+    // 2. All fields are private and final
+    private final String currency;
+    private final BigDecimal amount;
+
+    // 3. Set all fields via constructor
+    public Money(String currency, BigDecimal amount) {
+        this.currency = currency;
+        // 4. Deep copy mutable parameters
+        this.amount = new BigDecimal(amount.toString());
+    }
+
+    // 5. Only getters, NO setters
+    public String getCurrency() { return currency; }
+
+    // 6. Return defensive copies of mutable fields
+    public BigDecimal getAmount() {
+        return new BigDecimal(amount.toString());
+    }
+
+    // 7. "Modification" methods return new instances
+    public Money add(Money other) {
+        if (!this.currency.equals(other.currency)) {
+            throw new IllegalArgumentException("Currency mismatch");
+        }
+        return new Money(currency, amount.add(other.amount));
+    }
+}
+```
+
+**Why immutability matters:**
+- **Thread-safe** — no synchronization needed
+- **Safe HashMap keys** — hashCode never changes
+- **No defensive copying needed** when sharing
+- **Simpler to reason about** — state never changes
+- **Can be cached freely** — no risk of stale data
+
+<Callout type="warning" title="Common Mistake">
+Making a field `final` doesn't make an object immutable. A `final List` can still have elements added. You must also:
+- Not expose mutable internal objects (return copies instead)
+- Deep-copy mutable constructor parameters
+- Make the class `final` to prevent subclasses from adding mutability
+</Callout>
+
+---
+
+## Record Classes (Java 16+)
+
+**Records** are immutable data carriers with auto-generated boilerplate:
+
+<Playground
+  title="Records — Immutable Classes in One Line"
+  description="Records auto-generate constructor, getters, equals, hashCode, and toString"
+  code={`public class Main {
+    // Record declaration — replaces 50+ lines of boilerplate
+    record Point(int x, int y) { }
+
+    // Record with validation
+    record Age(int value) {
+        Age {   // Compact constructor — no parameter list
+            if (value < 0 || value > 150) {
+                throw new IllegalArgumentException("Invalid age: " + value);
+            }
+        }
+    }
+
+    public static void main(String[] args) {
+        Point p1 = new Point(3, 4);
+        Point p2 = new Point(3, 4);
+
+        // Auto-generated accessor methods (no 'get' prefix)
+        System.out.println(p1.x());        // 3 (not getX())
+        System.out.println(p1.y());        // 4
+
+        // Auto-generated equals and hashCode
+        System.out.println(p1.equals(p2)); // true
+
+        // Auto-generated toString
+        System.out.println(p1);            // Point[x=3, y=4]
+
+        // Validation works
+        try {
+            new Age(-5);
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());  // Invalid age: -5
+        }
+    }
+}`}
+/>
+
+**What records auto-generate:**
+- `private final` fields for all components
+- All-args constructor
+- Accessor methods (`x()` not `getX()`)
+- `equals()` and `hashCode()` based on all fields
+- `toString()` with field names and values
+
+**What records can't do:**
+- Can't extend other classes (implicitly extend `Record`)
+- Can't declare non-static instance fields (only the record components)
+- Can't be mutable — components are always `final`
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Exposing mutable internal state**
+```java
+public class Team {
+    private List<String> members = new ArrayList<>();
+    public List<String> getMembers() { return members; }  // BAD — caller can modify!
+    public List<String> getMembers() { return Collections.unmodifiableList(members); }  // GOOD
+}
+```
+
+**2. protected doesn't mean "subclass only"**
+```java
+// protected is accessible from the SAME PACKAGE too, not just subclasses
+// It's wider than default (package-private), not narrower
+```
+
+**3. Thinking final = immutable**
+```java
+final List<String> list = new ArrayList<>();
+list.add("mutable!");  // Works — final only locks the reference
+```
+
+**4. Record accessor naming**
+```java
+record Person(String name) {}
+Person p = new Person("Alice");
+// p.getName()  // Error! Records use name(), not getName()
+p.name()        // Correct
+```
+
+---
+
+## Comparisons
+
+| Principle | What It Hides | How |
+|-----------|---------------|-----|
+| Encapsulation | Implementation details | Private fields + public methods |
+| Abstraction | Complexity | Abstract classes + interfaces |
+| Information hiding | Internal state | Access modifiers |
+
+| Data Class Approach | Lines of Code | Immutable | Generated Methods |
+|---------------------|---------------|-----------|-------------------|
+| Manual POJO | 50-80 | Your choice | None |
+| JavaBean | 50-80 | Usually no | None |
+| Record (Java 16+) | 1-5 | Always | constructor, accessors, equals, hashCode, toString |
+| Lombok @Data | 5-10 | @Value for immutable | All |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What are the four access modifiers in Java?"**
+
+> `private` (class only), default/package-private (same package), `protected` (same package + subclasses), and `public` (everywhere). Note that `protected` is wider than default — it adds subclass access across packages. There's no keyword for default access — it's the absence of a modifier.
+
+**Q2: "How do you create an immutable class?"**
+
+> Five rules: (1) Make the class `final` to prevent subclasses. (2) Make all fields `private final`. (3) Initialize fields only through the constructor. (4) Don't provide setters. (5) Return defensive copies of any mutable fields in getters. And deep-copy mutable constructor parameters. `String` and `LocalDate` follow this pattern.
+
+**Q3: "What is the difference between a POJO and a JavaBean?"**
+
+> A POJO is any plain Java class with no framework dependencies. A JavaBean is a POJO that follows specific conventions: public no-arg constructor, private fields with `getXxx`/`setXxx` accessors, and traditionally `Serializable`. All JavaBeans are POJOs, but not all POJOs are JavaBeans. Frameworks like Spring and Jackson rely on JavaBean conventions.
+
+**Q4: "What are Records in Java?"**
+
+> Records (Java 16+) are immutable data carriers that auto-generate the constructor, accessor methods (`name()` not `getName()`), `equals()`, `hashCode()`, and `toString()` based on declared components. They eliminate boilerplate for simple data classes. They can't extend classes, can't have mutable fields, and use compact constructors for validation.
+
+**Q5: "Why is encapsulation important?"**
+
+> Three reasons: (1) Validation — setters can enforce constraints before changing state. (2) Flexibility — you can change internal representation without breaking clients. (3) Control — you decide what's readable, writable, or hidden. Without encapsulation, any code can put an object into an invalid state, and you can never refactor internals.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="Which access modifier allows access from the same package AND subclasses in other packages?"
+  options={[
+    { text: "private" },
+    { text: "default (no modifier)" },
+    { text: "protected", correct: true, explanation: "protected = same package + subclasses (even in different packages). Default (package-private) = same package only. Many developers incorrectly think protected is more restrictive than default — it's actually wider." },
+    { text: "public" }
+  ]}
+/>
+
+<Quiz
+  question="What makes a class truly immutable?"
+  options={[
+    { text: "Making all fields final" },
+    { text: "Making all fields private" },
+    { text: "Final class + private final fields + no setters + defensive copies of mutable fields", correct: true, explanation: "All four parts are needed. 'final' fields alone don't help if the field is a mutable List. 'private' alone doesn't help if a getter returns the mutable object directly. The class must be final to prevent subclasses from adding mutability." },
+    { text: "Using the 'immutable' keyword" }
+  ]}
+/>
+
+<Quiz
+  question="What accessor method does a record 'record Person(String name)' generate?"
+  options={[
+    { text: "getName()" },
+    { text: "name()", correct: true, explanation: "Records generate accessor methods named after the component — name(), not getName(). This is different from JavaBean convention. Records also generate equals(), hashCode(), toString(), and an all-args constructor." },
+    { text: "get('name')" },
+    { text: "person.name (public field)" }
+  ]}
+/>
+
+<Quiz
+  question="Is 'protected' more or less visible than default (package-private)?"
+  options={[
+    { text: "Less visible — only subclasses can access" },
+    { text: "More visible — same package AND subclasses in other packages", correct: true, explanation: "protected = default + subclass access across packages. Many developers mistakenly think protected is more restrictive. The order from most to least restrictive: private → default → protected → public." },
+    { text: "Same visibility" },
+    { text: "It depends on the context" }
+  ]}
+/>
+
+<Quiz
+  question="Why should getters return defensive copies of mutable fields?"
+  options={[
+    { text: "For better performance" },
+    { text: "To prevent callers from modifying the internal state of the object", correct: true, explanation: "If a getter returns a reference to an internal mutable object (like a List), the caller can modify it directly, breaking encapsulation. Returning a copy (or unmodifiable view) ensures the internal state stays under the object's control." },
+    { text: "To save memory" },
+    { text: "It's not necessary — getters are always safe" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="oop"
+  cards={[
+    {
+      front: "What are the 4 access levels, from most to least restrictive?",
+      back: "private → default (package-private, no keyword) → protected → public. Protected is WIDER than default — it adds subclass access across packages."
+    },
+    {
+      front: "How do you create an immutable class?",
+      back: "1. Class is final. 2. All fields private final. 3. Only constructor sets fields. 4. No setters. 5. Return defensive copies of mutable fields in getters. 6. Deep-copy mutable constructor params."
+    },
+    {
+      front: "POJO vs JavaBean?",
+      back: "POJO: any plain class, no conventions required. JavaBean: POJO + no-arg constructor + getXxx/setXxx naming + traditionally Serializable. All JavaBeans are POJOs, not all POJOs are JavaBeans."
+    },
+    {
+      front: "What do Records (Java 16+) auto-generate?",
+      back: "private final fields, all-args constructor, accessor methods (name() not getName()), equals(), hashCode(), toString(). They're always immutable and can't extend other classes."
+    },
+    {
+      front: "Why use getters/setters instead of public fields?",
+      back: "Validation (reject bad values), flexibility (change internals without breaking API), control (read-only, write-only, computed), and side effects (logging, notifications)."
+    },
+    {
+      front: "Does 'final' make an object immutable?",
+      back: "No. 'final' prevents reference reassignment. A final List can still have items added. True immutability requires: final class, private final fields, no setters, and defensive copies of mutable fields."
+    },
+    {
+      front: "What is the default access modifier?",
+      back: "Package-private — accessible within the same package only. There is NO keyword for it; it's the absence of any modifier. Don't confuse with the 'default' keyword used in switch and interface methods."
+    },
+    {
+      front: "Why return Collections.unmodifiableList() from a getter?",
+      back: "Prevents callers from modifying internal state through the returned reference. Without it, anyone with the getter can add/remove elements from your private list, breaking encapsulation."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **`protected` is WIDER than default** — it adds subclass access across packages. The visibility order is: private → default → protected → public.
+
+2. **Immutability requires 5 things** — final class, private final fields, constructor-only initialization, no setters, defensive copies of mutable fields. `final` alone is not enough.
+
+3. **Records (Java 16+) eliminate data class boilerplate** — one line gives you constructor, accessors (`name()` not `getName()`), equals, hashCode, and toString. Always immutable.
+
+4. **Return defensive copies from getters** — exposing a mutable internal object (List, Date, array) breaks encapsulation. Use `Collections.unmodifiableList()` or copy.
+
+5. **All JavaBeans are POJOs, not all POJOs are JavaBeans** — JavaBeans follow specific conventions (no-arg constructor, getXxx/setXxx) that frameworks like Spring and Jackson depend on.

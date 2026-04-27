@@ -1,0 +1,509 @@
+---
+title: "Map Interface"
+description: "HashMap internals (buckets, collisions, rehashing), TreeMap, LinkedHashMap, ConcurrentHashMap, load factor, and the most asked data structure questions in Java interviews"
+topic: "collections"
+order: 3
+difficulty: "intermediate"
+estimatedMinutes: 30
+tags: ["HashMap", "TreeMap", "LinkedHashMap", "ConcurrentHashMap", "Map", "hashing", "collision", "load-factor", "rehashing"]
+---
+
+# Map Interface
+
+HashMap is the **#1 most asked data structure** in Java interviews. "How does HashMap work internally?" "What happens during a collision?" "What changed in Java 8?" "Why is the default load factor 0.75?" These questions test fundamental CS knowledge applied to a real implementation. If you can trace a `put()` call through hashCode computation, bucket indexing, collision resolution, and treeification — you've demonstrated deeper understanding than 90% of candidates.
+
+---
+
+## Map Interface Overview
+
+Map stores **key-value pairs** — it is NOT a Collection:
+
+```java
+Map<String, Integer> map = new HashMap<>();
+map.put("Alice", 30);
+map.put("Bob", 25);
+map.put("Alice", 31);    // Replaces existing value for "Alice"
+
+map.get("Alice");         // 31
+map.getOrDefault("Eve", 0);  // 0 (key not found)
+map.containsKey("Bob");  // true
+map.containsValue(25);   // true
+map.size();               // 2
+map.remove("Bob");
+
+// Iteration
+for (Map.Entry<String, Integer> entry : map.entrySet()) {
+    System.out.println(entry.getKey() + " = " + entry.getValue());
+}
+
+map.forEach((k, v) -> System.out.println(k + " = " + v));
+```
+
+**Key methods:**
+
+| Method | Description |
+|--------|-------------|
+| `put(K, V)` | Insert/replace. Returns old value (or null) |
+| `get(K)` | Get value by key. Returns null if absent |
+| `getOrDefault(K, V)` | Get value or default if absent |
+| `putIfAbsent(K, V)` | Insert only if key is absent |
+| `computeIfAbsent(K, fn)` | Compute value if key is absent |
+| `merge(K, V, fn)` | Merge value with existing |
+| `keySet()` | Set of all keys |
+| `values()` | Collection of all values |
+| `entrySet()` | Set of all key-value pairs |
+
+---
+
+## HashMap — Internal Working
+
+This is the deepest-dive interview question. Here's exactly what happens:
+
+### Structure
+
+```
+HashMap internals:
+┌──────────────────────────────────────────────────────┐
+│  Node<K,V>[] table  (bucket array)                   │
+│  ┌─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┐ │
+│  │  0  │  1  │  2  │  3  │  4  │  5  │  6  │  7  │ │
+│  │     │     │     │     │     │     │     │     │ │
+│  │null │ [A] │null │[B]→ │null │null │ [D] │null │ │
+│  │     │     │     │[C]  │     │     │     │     │ │
+│  └─────┴─────┴─────┴─────┴─────┴─────┴─────┴─────┘ │
+│                       ↑                               │
+│                  Collision!                            │
+│                  B and C have same bucket index        │
+│                  Stored as linked list (or tree if ≥8)│
+│                                                       │
+│  DEFAULT_INITIAL_CAPACITY = 16                        │
+│  DEFAULT_LOAD_FACTOR = 0.75                           │
+│  TREEIFY_THRESHOLD = 8 (linked list → red-black tree) │
+│  UNTREEIFY_THRESHOLD = 6 (tree → linked list)         │
+└──────────────────────────────────────────────────────┘
+```
+
+### What Happens When You Call `map.put(key, value)`
+
+<Playground
+  title="HashMap.put() — Step by Step"
+  description="Trace the exact sequence of operations during insertion"
+  code={`import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        Map<String, Integer> map = new HashMap<>();
+
+        // Step 1: key.hashCode() is called
+        String key = "Alice";
+        int hashCode = key.hashCode();
+        System.out.println("hashCode: " + hashCode);  // 63479561
+
+        // Step 2: Hash is spread (XOR with upper 16 bits)
+        int hash = hashCode ^ (hashCode >>> 16);
+        System.out.println("spread hash: " + hash);
+
+        // Step 3: Bucket index = hash & (capacity - 1)
+        int capacity = 16;  // default
+        int bucketIndex = hash & (capacity - 1);
+        System.out.println("bucket index: " + bucketIndex);  // 0-15
+
+        // Step 4: If bucket is empty → create new Node
+        // Step 5: If bucket has entries → check equals() on each key
+        //   - If match found → replace value
+        //   - If no match → add to end of list (or tree)
+        // Step 6: If list length ≥ 8 → convert to red-black tree
+        // Step 7: If size > capacity * loadFactor → rehash (double capacity)
+
+        map.put("Alice", 30);
+        map.put("Bob", 25);
+        System.out.println(map);
+    }
+}`}
+/>
+
+### Step-by-Step Algorithm
+
+```
+put(key, value):
+  1. hash = key.hashCode() ^ (key.hashCode() >>> 16)    // Spread hash
+  2. index = hash & (table.length - 1)                    // Bucket index
+  3. If table[index] == null:
+       → Create new Node(hash, key, value)
+  4. If table[index] exists:
+       → Walk the chain (linked list or tree)
+       → For each node: if hash matches AND (key == node.key OR key.equals(node.key)):
+           → Replace value, return old value
+       → If no match found: append new Node to end
+  5. If chain length ≥ TREEIFY_THRESHOLD (8):
+       → Convert linked list to red-black tree (O(n) → O(log n))
+  6. If ++size > capacity * loadFactor:
+       → resize(): double capacity, rehash all entries
+```
+
+### Why `hashCode() ^ (hashCode() >>> 16)`?
+
+The "spread" function mixes the upper bits into the lower bits. Since the bucket index only uses the lower bits (`hash & (capacity-1)`), a poor hashCode that differs only in upper bits would cause collisions. The XOR spread distributes entries more evenly.
+
+---
+
+## Collisions, Load Factor, and Rehashing
+
+### Load Factor
+
+The **load factor** determines when to resize:
+
+```
+threshold = capacity × loadFactor
+default: 16 × 0.75 = 12
+
+When 13th entry is added → resize to 32 buckets, rehash everything
+```
+
+| Load Factor | Meaning | Trade-off |
+|-------------|---------|-----------|
+| Low (0.5) | More empty buckets | Less collisions, more memory |
+| Default (0.75) | Balanced | Good compromise |
+| High (1.0) | Fewer empty buckets | More collisions, less memory |
+
+**Why 0.75?** It's an empirically chosen balance. With a Poisson distribution of hash values, at load factor 0.75, the average bucket contains ~0.5 entries, and the probability of a bucket having ≥8 entries (triggering treeification) is about 0.00000006.
+
+### Java 8 Treeification
+
+When a bucket's linked list reaches **8 entries**, it's converted to a **red-black tree**:
+
+```
+Before Java 8:
+  Bucket: A → B → C → D → E → F → G → H
+  Worst case: O(n) for get/put
+
+Java 8+:
+  Bucket (≥8 entries): Red-Black Tree
+         D
+       ╱   ╲
+      B      F
+    ╱  ╲   ╱  ╲
+   A    C E    G
+                ╲
+                 H
+  Worst case: O(log n) for get/put
+```
+
+---
+
+## HashMap vs TreeMap vs LinkedHashMap
+
+| Feature | HashMap | TreeMap | LinkedHashMap |
+|---------|---------|---------|---------------|
+| Ordering | None | Sorted by key | Insertion order (or access order) |
+| Get/Put time | O(1) | O(log n) | O(1) |
+| Null keys | 1 allowed | Not allowed | 1 allowed |
+| Null values | Allowed | Allowed | Allowed |
+| Thread-safe | No | No | No |
+| Implements | Map | NavigableMap, SortedMap | Map |
+| Best for | General purpose | Range queries, sorted keys | LRU cache, ordered iteration |
+
+### TreeMap
+
+```java
+TreeMap<String, Integer> tree = new TreeMap<>();
+tree.put("banana", 2);
+tree.put("apple", 1);
+tree.put("cherry", 3);
+
+System.out.println(tree);                 // {apple=1, banana=2, cherry=3} — sorted
+
+tree.firstKey();                           // "apple"
+tree.lastKey();                            // "cherry"
+tree.floorKey("blueberry");               // "banana" (greatest key ≤ "blueberry")
+tree.ceilingKey("blueberry");             // "cherry" (smallest key ≥ "blueberry")
+tree.subMap("apple", "cherry");           // {apple=1, banana=2}
+tree.headMap("cherry");                    // {apple=1, banana=2}
+tree.tailMap("banana");                    // {banana=2, cherry=3}
+```
+
+### LinkedHashMap — LRU Cache
+
+```java
+// Access-order LinkedHashMap — used for LRU cache
+Map<String, String> lruCache = new LinkedHashMap<>(16, 0.75f, true) {
+    @Override
+    protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+        return size() > 3;   // Max 3 entries — oldest accessed is removed
+    }
+};
+
+lruCache.put("A", "1");
+lruCache.put("B", "2");
+lruCache.put("C", "3");
+lruCache.get("A");          // Access A → moves to end
+lruCache.put("D", "4");     // Exceeds capacity → removes B (least recently used)
+System.out.println(lruCache); // {C=3, A=1, D=4}
+```
+
+---
+
+## ConcurrentHashMap
+
+Thread-safe Map that uses **segment-level locking** (Java 7) or **CAS + synchronized on bucket** (Java 8+):
+
+```java
+ConcurrentHashMap<String, Integer> map = new ConcurrentHashMap<>();
+
+// Thread-safe operations
+map.put("key", 1);
+map.putIfAbsent("key", 2);    // Won't replace — key exists
+map.computeIfAbsent("new", k -> expensiveComputation(k));
+map.merge("key", 1, Integer::sum);  // Atomic merge
+
+// Does NOT allow null keys or values (unlike HashMap)
+// map.put(null, 1);     // NullPointerException!
+// map.put("key", null); // NullPointerException!
+```
+
+**ConcurrentHashMap vs Hashtable vs Collections.synchronizedMap:**
+
+| Feature | ConcurrentHashMap | Hashtable | synchronizedMap |
+|---------|------------------|-----------|-----------------|
+| Locking | Per-bucket (fine-grained) | Entire map (coarse) | Entire map (coarse) |
+| Performance | High concurrency | Low | Low |
+| Null keys/values | Neither allowed | Neither allowed | Depends on backing map |
+| Iterator | Weakly consistent | Fail-fast | Fail-fast |
+| Modern? | Yes (Java 5+) | Legacy | Wrapper |
+
+<Callout type="tip" title="Interview Tip">
+"What's the difference between HashMap and ConcurrentHashMap?" — Three things: (1) ConcurrentHashMap is thread-safe using fine-grained locking, HashMap is not. (2) ConcurrentHashMap doesn't allow null keys or values. (3) ConcurrentHashMap's iterator is weakly consistent — it may or may not reflect concurrent modifications.
+</Callout>
+
+---
+
+## Other Map Implementations
+
+### WeakHashMap — Keys can be GC'd
+
+```java
+// Keys are held by WeakReferences — if no other reference exists, entry is removed
+WeakHashMap<Object, String> cache = new WeakHashMap<>();
+Object key = new Object();
+cache.put(key, "value");
+key = null;  // Remove strong reference
+System.gc();  // Entry may be removed from the map
+```
+
+**Use case:** Caches where entries should disappear when the key is no longer used elsewhere.
+
+### IdentityHashMap — Uses == Instead of equals()
+
+```java
+// Uses == for key comparison instead of equals()
+IdentityHashMap<String, Integer> map = new IdentityHashMap<>();
+String a = new String("hello");
+String b = new String("hello");
+map.put(a, 1);
+map.put(b, 2);
+System.out.println(map.size());  // 2! (a != b by reference, even though equals)
+```
+
+### EnumMap — Optimized for Enum Keys
+
+```java
+EnumMap<Day, String> schedule = new EnumMap<>(Day.class);
+schedule.put(Day.MON, "Work");
+schedule.put(Day.SAT, "Rest");
+// Backed by array indexed by enum ordinal — very fast
+```
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Mutable keys break HashMap**
+```java
+List<String> key = new ArrayList<>(List.of("a", "b"));
+map.put(key, "value");
+key.add("c");              // hashCode changes!
+map.get(key);              // null — can't find it in the old bucket
+// Key was in bucket for hash of ["a","b"], now has hash of ["a","b","c"]
+```
+
+**2. HashMap allows one null key, ConcurrentHashMap doesn't**
+```java
+HashMap<String, String> hm = new HashMap<>();
+hm.put(null, "value");    // OK — stored in bucket 0
+
+ConcurrentHashMap<String, String> chm = new ConcurrentHashMap<>();
+chm.put(null, "value");   // NullPointerException!
+```
+
+**3. Iterating and modifying simultaneously**
+```java
+for (String key : map.keySet()) {
+    if (key.equals("remove")) map.remove(key);  // ConcurrentModificationException!
+}
+// Fix: use Iterator.remove() or map.entrySet().removeIf()
+map.entrySet().removeIf(e -> e.getKey().equals("remove"));
+```
+
+**4. HashMap is not ordered**
+```java
+Map<String, Integer> map = new HashMap<>();
+map.put("C", 3); map.put("A", 1); map.put("B", 2);
+System.out.println(map);  // Could be {A=1, B=2, C=3} or any order
+// Use LinkedHashMap for insertion order, TreeMap for sorted order
+```
+
+**5. Hashtable vs HashMap confusion**
+```java
+// Hashtable: legacy, synchronized, no nulls, slow
+// HashMap: modern, not synchronized, allows null, fast
+// Use ConcurrentHashMap for thread safety, not Hashtable
+```
+
+---
+
+## Comparisons
+
+| Scenario | Best Map |
+|----------|---------|
+| General key-value storage | `HashMap` |
+| Sorted keys / range queries | `TreeMap` |
+| Iteration in insertion order | `LinkedHashMap` |
+| LRU Cache | `LinkedHashMap` (access order) |
+| Thread-safe map | `ConcurrentHashMap` |
+| Enum keys | `EnumMap` |
+| Cache with auto-cleanup | `WeakHashMap` |
+| Reference identity keys | `IdentityHashMap` |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "How does HashMap work internally?"**
+
+> HashMap uses an array of buckets. When you `put(key, value)`: (1) `key.hashCode()` is computed and spread via XOR. (2) Bucket index = `hash & (capacity-1)`. (3) If the bucket is empty, a new Node is placed. (4) If occupied, `equals()` checks each existing key — match replaces the value, no match appends to the chain. (5) Java 8+: if the chain reaches 8 entries, it converts to a red-black tree for O(log n) lookup. (6) If size exceeds `capacity × loadFactor`, the table doubles and all entries are rehashed.
+
+**Q2: "What is the default load factor and why is it 0.75?"**
+
+> 0.75. It's a balance between time and space. Lower load factors mean fewer collisions but more memory. Higher load factors save memory but increase collisions. At 0.75, with a Poisson distribution, the probability of a bucket having 8+ entries (triggering treeification) is about 1 in 10 million.
+
+**Q3: "What changed in HashMap in Java 8?"**
+
+> When a bucket's linked list reaches 8 entries, it's converted to a red-black tree. This improves worst-case performance from O(n) to O(log n). When the tree shrinks below 6 entries, it converts back to a linked list. This protects against hash collision attacks that could degrade HashMap to O(n) per operation.
+
+**Q4: "Why shouldn't you use mutable objects as HashMap keys?"**
+
+> If you modify a key after insertion, its `hashCode()` changes, but the entry stays in the old bucket. `get()` with the modified key computes the new hash, looks in the wrong bucket, and returns null — the entry is effectively lost. Always use immutable keys (String, Integer, or custom immutables).
+
+**Q5: "HashMap vs ConcurrentHashMap — when to use which?"**
+
+> HashMap for single-threaded or externally-synchronized access. ConcurrentHashMap for multi-threaded access — it uses fine-grained per-bucket locking (or CAS in Java 8+) for high concurrency without locking the entire map. ConcurrentHashMap doesn't allow null keys or values. Its iterator is weakly consistent — may not reflect concurrent updates.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What is the default initial capacity and load factor of HashMap?"
+  options={[
+    { text: "8 and 0.5" },
+    { text: "16 and 0.75", correct: true, explanation: "Default capacity is 16 (must be a power of 2). Default load factor is 0.75. Rehashing occurs when size > 16 × 0.75 = 12 entries. The table doubles to 32 buckets." },
+    { text: "32 and 1.0" },
+    { text: "16 and 1.0" }
+  ]}
+/>
+
+<Quiz
+  question="What does Java 8 do when a HashMap bucket has 8+ entries?"
+  options={[
+    { text: "Throws an exception" },
+    { text: "Doubles the capacity" },
+    { text: "Converts the linked list to a red-black tree", correct: true, explanation: "When a bucket's chain reaches 8 entries (TREEIFY_THRESHOLD), HashMap converts it from a linked list to a red-black tree. This changes worst-case from O(n) to O(log n). When it drops below 6, it converts back to a linked list." },
+    { text: "Removes the oldest entries" }
+  ]}
+/>
+
+<Quiz
+  question="Can ConcurrentHashMap have null keys or values?"
+  options={[
+    { text: "Yes — same as HashMap" },
+    { text: "No — both null key and null value throw NullPointerException", correct: true, explanation: "ConcurrentHashMap doesn't allow null keys or values — put(null, v) or put(k, null) throws NullPointerException. This is because null is ambiguous in concurrent contexts: does get() returning null mean 'key not found' or 'value is null'?" },
+    { text: "Null keys yes, null values no" },
+    { text: "Null values yes, null keys no" }
+  ]}
+/>
+
+<Quiz
+  question="Why shouldn't HashMap keys be mutable?"
+  options={[
+    { text: "HashMap doesn't allow mutable objects" },
+    { text: "Modifying a key changes its hashCode, making the entry unreachable", correct: true, explanation: "After put(), the entry is in the bucket for the original hashCode. If you modify the key, its hashCode changes, but the entry stays in the old bucket. get() with the modified key looks in the wrong bucket → returns null. The entry is effectively lost — a memory leak." },
+    { text: "Mutable keys cause ConcurrentModificationException" },
+    { text: "It's slower with mutable keys" }
+  ]}
+/>
+
+<Quiz
+  question="How do you implement an LRU cache with LinkedHashMap?"
+  options={[
+    { text: "Use constructor with accessOrder=true and override removeEldestEntry()", correct: true, explanation: "new LinkedHashMap<>(capacity, 0.75f, true) enables access-order (most recently accessed moves to end). Override removeEldestEntry() to return true when size exceeds the limit. The least recently accessed entry is at the head and gets removed automatically." },
+    { text: "Use put() with a size check" },
+    { text: "LinkedHashMap automatically handles LRU" },
+    { text: "Use TreeMap with a timestamp comparator" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="collections"
+  cards={[
+    {
+      front: "Explain HashMap.put() step by step",
+      back: "1. Compute hash: hashCode() ^ (hashCode() >>> 16). 2. Bucket index: hash & (capacity-1). 3. Empty bucket → new Node. 4. Occupied → walk chain, check equals(). Match → replace value. No match → append. 5. Chain ≥ 8 → treeify. 6. Size > threshold → resize."
+    },
+    {
+      front: "What is the load factor? Why 0.75?",
+      back: "Load factor = threshold / capacity. Default 0.75 balances time (fewer collisions) and space (fewer empty buckets). At 0.75, probability of 8+ entries per bucket is ~0.00000006 (Poisson distribution)."
+    },
+    {
+      front: "What changed in HashMap in Java 8?",
+      back: "Buckets with ≥8 entries convert from linked list to red-black tree. Worst case: O(n) → O(log n). Converts back at ≤6 entries. Protects against hash collision DOS attacks."
+    },
+    {
+      front: "HashMap vs TreeMap vs LinkedHashMap?",
+      back: "HashMap: O(1), no order. TreeMap: O(log n), sorted keys. LinkedHashMap: O(1), insertion/access order. Use HashMap by default, TreeMap for sorted/range, LinkedHashMap for LRU cache."
+    },
+    {
+      front: "ConcurrentHashMap vs Hashtable?",
+      back: "ConcurrentHashMap: fine-grained (per-bucket) locking, high concurrency, weakly consistent iterator. Hashtable: coarse (entire map) locking, low concurrency, fail-fast iterator. Never use Hashtable."
+    },
+    {
+      front: "Why can't HashMap keys be mutable?",
+      back: "Modifying a key changes hashCode(), but the entry stays in the old bucket. get() with the modified key looks in the wrong bucket → returns null. Entry is unreachable — a memory leak."
+    },
+    {
+      front: "How does LinkedHashMap implement LRU cache?",
+      back: "Constructor with accessOrder=true (3rd param). Override removeEldestEntry() to return true when size > max. Most recently accessed moves to tail. Least recently accessed is at head → auto-removed."
+    },
+    {
+      front: "Can HashMap have null keys?",
+      back: "HashMap: 1 null key allowed (stored in bucket 0). ConcurrentHashMap: no null keys or values (NullPointerException). TreeMap: no null keys (NullPointerException from compareTo)."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **HashMap.put() flow: hashCode → spread → bucket index → equals check → insert/replace → treeify if needed → resize if threshold exceeded** — be able to trace this entire flow in an interview.
+
+2. **Java 8 treeification: linked list → red-black tree at 8 entries** — worst-case performance improved from O(n) to O(log n). Converts back at 6.
+
+3. **Load factor 0.75 is the default for a reason** — lower wastes memory, higher increases collisions. Rehashing doubles capacity and moves every entry.
+
+4. **Never use mutable objects as HashMap keys** — modifying a key orphans the entry. Use String, Integer, or custom immutables.
+
+5. **ConcurrentHashMap for concurrent access, not Hashtable** — fine-grained locking, no null keys/values, weakly consistent iterator. Hashtable is legacy.

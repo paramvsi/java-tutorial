@@ -1,0 +1,573 @@
+---
+title: "Control Flow Statements"
+description: "if/else, switch expressions, loops, break/continue, labeled statements, and pattern matching — the branching and iteration logic every Java program depends on"
+topic: "core-java"
+order: 5
+difficulty: "beginner"
+estimatedMinutes: 22
+tags: ["if-else", "switch", "for-loop", "while", "do-while", "break", "continue", "labeled-statements", "pattern-matching", "switch-expressions"]
+---
+
+# Control Flow Statements
+
+Control flow is rarely a standalone interview topic, but it shows up embedded in every coding question. The interviewer watches how you write loops, whether you know `switch` expressions (Java 14+), whether you use `break` and `continue` correctly, and whether you understand fall-through behavior. Modern Java has transformed `switch` from a clunky C-style statement into a powerful expression with pattern matching — knowing this signals you're current with the language.
+
+---
+
+## if / else / else-if
+
+The most fundamental branching construct:
+
+```java
+int score = 85;
+
+if (score >= 90) {
+    System.out.println("A");
+} else if (score >= 80) {
+    System.out.println("B");
+} else if (score >= 70) {
+    System.out.println("C");
+} else {
+    System.out.println("F");
+}
+```
+
+**Key rules:**
+- The condition must be a `boolean` expression — `if (1)` does NOT work in Java (unlike C/C++)
+- Braces `{}` are optional for single statements but **always use them** — missing braces cause subtle bugs
+- `else` binds to the **nearest** unmatched `if` (the "dangling else" problem)
+
+### The Dangling Else Trap
+
+```java
+// What does this print when x=5, y=3?
+int x = 5, y = 3;
+if (x > 0)
+    if (y > 10)
+        System.out.println("A");
+else                              // This else belongs to the INNER if, not outer!
+    System.out.println("B");      // Prints "B"
+
+// What you probably meant:
+if (x > 0) {
+    if (y > 10) {
+        System.out.println("A");
+    }
+} else {
+    System.out.println("B");      // Now this only runs when x <= 0
+}
+```
+
+<Callout type="warning" title="Always Use Braces">
+The Apple "goto fail" SSL bug (2014) was caused by a missing brace — a duplicated line was always executed because it wasn't inside an `if` block. Always use `{}` even for single-line bodies.
+</Callout>
+
+---
+
+## switch Statement (Classic)
+
+```java
+int day = 3;
+String dayName;
+
+switch (day) {
+    case 1:
+        dayName = "Monday";
+        break;                    // Without break, execution falls through!
+    case 2:
+        dayName = "Tuesday";
+        break;
+    case 3:
+        dayName = "Wednesday";
+        break;
+    case 6:
+    case 7:
+        dayName = "Weekend";      // Intentional fall-through for grouping
+        break;
+    default:
+        dayName = "Unknown";
+        break;
+}
+```
+
+**Supported types:** `byte`, `short`, `int`, `char`, `String` (Java 7+), `enum`. NOT `long`, `float`, `double`, `boolean`.
+
+### Fall-Through Behavior
+
+```java
+// Missing break = fall-through — usually a bug
+int x = 1;
+switch (x) {
+    case 1:
+        System.out.println("One");
+        // no break — falls through!
+    case 2:
+        System.out.println("Two");
+        // no break — falls through!
+    case 3:
+        System.out.println("Three");
+        break;
+}
+// Output: One, Two, Three (all three print because of fall-through!)
+```
+
+<Callout type="tip" title="Interview Tip">
+If asked about `switch` fall-through, mention that it's the #1 source of `switch` bugs. Java 14+ switch expressions solve this by eliminating fall-through entirely with the arrow `->` syntax.
+</Callout>
+
+---
+
+## switch Expressions (Java 14+)
+
+Modern `switch` is an **expression** — it returns a value. No fall-through, no `break` needed:
+
+<Playground
+  title="Switch Expression (Java 14+)"
+  description="Arrow syntax eliminates fall-through and returns values directly"
+  code={`public class Main {
+    public static void main(String[] args) {
+        int day = 3;
+
+        // Switch EXPRESSION — returns a value
+        String dayName = switch (day) {
+            case 1 -> "Monday";
+            case 2 -> "Tuesday";
+            case 3 -> "Wednesday";
+            case 4 -> "Thursday";
+            case 5 -> "Friday";
+            case 6, 7 -> "Weekend";     // Multiple labels
+            default -> "Unknown";
+        };  // Note the semicolon — it's a statement ending
+
+        System.out.println(dayName);  // Wednesday
+
+        // With blocks — use 'yield' to return value
+        String category = switch (day) {
+            case 1, 2, 3, 4, 5 -> {
+                System.out.println("Processing weekday...");
+                yield "Weekday";         // 'yield' returns value from block
+            }
+            case 6, 7 -> {
+                yield "Weekend";
+            }
+            default -> "Unknown";
+        };
+
+        System.out.println(category);  // Weekday
+    }
+}`}
+/>
+
+**Key differences from classic `switch`:**
+
+| Feature | Classic `switch` | Switch Expression (14+) |
+|---------|-----------------|------------------------|
+| Fall-through | Yes (needs `break`) | No (arrow `->` prevents it) |
+| Returns value | No | Yes |
+| Multi-label | Stacked `case:` lines | `case 1, 2, 3 ->` |
+| Exhaustiveness | `default` optional | `default` required (must be exhaustive) |
+| Block return | N/A | `yield` keyword |
+
+---
+
+## Pattern Matching in switch (Java 21+)
+
+Java 21 finalized pattern matching in `switch` — you can match on types, not just values:
+
+```java
+Object obj = "Hello";
+
+String result = switch (obj) {
+    case Integer i -> "Integer: " + i;
+    case String s when s.length() > 5 -> "Long string: " + s;  // Guarded pattern
+    case String s -> "Short string: " + s;
+    case null -> "null";                                         // null case (new!)
+    default -> "Other: " + obj;
+};
+
+// Also works with sealed classes
+sealed interface Shape permits Circle, Rectangle {}
+record Circle(double radius) implements Shape {}
+record Rectangle(double w, double h) implements Shape {}
+
+double area = switch (shape) {
+    case Circle c -> Math.PI * c.radius() * c.radius();
+    case Rectangle r -> r.w() * r.h();
+    // No default needed — sealed interface is exhaustive
+};
+```
+
+<Callout type="info" title="Modern Java Signal">
+Mentioning pattern matching in switch during an interview shows you're current with Java 21. It's especially powerful with sealed classes and records — the compiler verifies exhaustiveness, eliminating the need for a `default` case.
+</Callout>
+
+---
+
+## for Loop
+
+### Classic for Loop
+
+```java
+// Standard: initialization; condition; update
+for (int i = 0; i < 10; i++) {
+    System.out.println(i);
+}
+
+// All three parts are optional
+for (;;) {              // Infinite loop (same as while(true))
+    break;              // Must break eventually
+}
+
+// Multiple variables
+for (int i = 0, j = 10; i < j; i++, j--) {
+    System.out.println(i + " " + j);  // 0 10, 1 9, 2 8, 3 7, 4 6
+}
+```
+
+### Enhanced for-each Loop (Java 5+)
+
+```java
+int[] numbers = {1, 2, 3, 4, 5};
+
+// for-each — cleaner, no index management
+for (int num : numbers) {
+    System.out.println(num);
+}
+
+// Works with any Iterable (List, Set, etc.)
+List<String> names = List.of("Alice", "Bob", "Charlie");
+for (String name : names) {
+    System.out.println(name);
+}
+```
+
+**When to use for-each vs classic for:**
+
+| Use for-each when | Use classic for when |
+|-------------------|---------------------|
+| You need every element in order | You need the index |
+| You don't need to modify the collection | You need to modify elements in place |
+| Read-only traversal | You need to iterate backwards |
+| Cleaner, less error-prone | You need to skip elements or step by > 1 |
+
+<Callout type="warning" title="Common Mistake">
+You **cannot** modify a collection while iterating with for-each:
+```java
+List<String> list = new ArrayList<>(List.of("a", "b", "c"));
+for (String s : list) {
+    list.remove(s);  // ConcurrentModificationException!
+}
+// Use Iterator.remove() or list.removeIf() instead
+list.removeIf(s -> s.equals("b"));  // Safe
+```
+</Callout>
+
+---
+
+## while and do-while Loops
+
+```java
+// while — checks condition BEFORE each iteration
+int count = 0;
+while (count < 5) {
+    System.out.println(count);
+    count++;
+}
+
+// do-while — executes body FIRST, then checks condition
+// Guarantees at least one execution
+int input;
+do {
+    input = scanner.nextInt();
+    System.out.println("You entered: " + input);
+} while (input != 0);   // Note the semicolon
+```
+
+**Key difference:** `do-while` always executes the body at least once, even if the condition is false from the start.
+
+```java
+// while (false) — body never executes
+while (false) {         // Compiler error: unreachable statement
+    System.out.println("never");
+}
+
+// do-while (false) — body executes once
+do {
+    System.out.println("once");  // Prints "once"
+} while (false);
+```
+
+---
+
+## break and continue
+
+### break — Exit the Loop Entirely
+
+```java
+for (int i = 0; i < 100; i++) {
+    if (i == 5) break;      // Exits the loop at i=5
+    System.out.println(i);  // Prints 0, 1, 2, 3, 4
+}
+```
+
+### continue — Skip to Next Iteration
+
+```java
+for (int i = 0; i < 10; i++) {
+    if (i % 2 == 0) continue;  // Skip even numbers
+    System.out.println(i);      // Prints 1, 3, 5, 7, 9
+}
+```
+
+### return — Exit the Method
+
+```java
+void findFirst(int[] arr, int target) {
+    for (int num : arr) {
+        if (num == target) {
+            System.out.println("Found: " + num);
+            return;              // Exits the entire method
+        }
+    }
+    System.out.println("Not found");
+}
+```
+
+---
+
+## Labeled Statements
+
+Labels let you `break` or `continue` a specific outer loop from inside a nested loop:
+
+<Playground
+  title="Labeled break and continue"
+  description="Control which loop to break/continue in nested structures"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // Labeled break — exit outer loop from inner loop
+        outer:
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                if (i == 1 && j == 1) {
+                    break outer;            // Exits BOTH loops
+                }
+                System.out.println(i + "," + j);
+            }
+        }
+        // Output: 0,0  0,1  0,2  1,0
+        // (stops at 1,1 — breaks outer loop)
+
+        System.out.println("---");
+
+        // Labeled continue — skip to next iteration of outer loop
+        outer2:
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                if (j == 1) {
+                    continue outer2;        // Skips rest of inner, goes to next i
+                }
+                System.out.println(i + "," + j);
+            }
+        }
+        // Output: 0,0  1,0  2,0
+        // (skips j=1 and j=2 for each i)
+    }
+}`}
+/>
+
+<Callout type="info" title="When to Use Labels">
+Labels are rare in production code — they're a code smell suggesting your logic is too nested. Consider extracting the inner loop into a separate method with an early `return` instead. But know them for interviews and for the occasional legitimate use case (searching a 2D array).
+</Callout>
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Missing braces cause hidden bugs**
+```java
+if (condition)
+    doSomething();
+    doSomethingElse();  // ALWAYS executes — not inside the if!
+```
+
+**2. switch fall-through**
+```java
+// Forgetting break after a case — execution falls into the next case
+case 1: result = "one";     // Missing break!
+case 2: result = "two";     // This executes too when case is 1!
+```
+
+**3. for-each can't modify the collection**
+```java
+for (String s : list) {
+    list.remove(s);  // ConcurrentModificationException!
+}
+```
+
+**4. Infinite loops from wrong condition**
+```java
+// Classic off-by-one
+for (int i = 0; i <= arr.length; i++) {  // <= should be <
+    System.out.println(arr[i]);           // ArrayIndexOutOfBoundsException
+}
+```
+
+**5. do-while always runs once**
+```java
+boolean valid = false;
+do {
+    process();           // Runs even though valid is already false
+} while (valid);         // Only checked AFTER first execution
+```
+
+---
+
+## Comparisons
+
+| Loop Type | When to Use | Check Point | Guaranteed Runs |
+|-----------|-------------|-------------|-----------------|
+| `for` | Known number of iterations | Before each iteration | 0 (if condition false initially) |
+| `for-each` | Traversing collections/arrays | Before each iteration | 0 (if collection empty) |
+| `while` | Unknown iterations, condition-first | Before each iteration | 0 (if condition false initially) |
+| `do-while` | Must execute at least once | After each iteration | 1 (always) |
+
+| switch Version | Java | Fall-through | Returns Value | Pattern Match |
+|---------------|------|-------------|---------------|---------------|
+| Classic `switch:` | 1.0+ | Yes | No | No |
+| Switch with Strings | 7+ | Yes | No | No |
+| Switch Expression `->` | 14+ | No | Yes | No |
+| Pattern Matching switch | 21+ | No | Yes | Yes |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What's the difference between `break` and `continue`?"**
+
+> `break` exits the entire loop immediately. `continue` skips the rest of the current iteration and jumps to the next one. In nested loops, both affect the innermost loop unless you use a label. With a label like `break outer;`, you can exit an outer loop from inside an inner one.
+
+**Q2: "What's the difference between `while` and `do-while`?"**
+
+> `while` checks the condition before each iteration — the body might never execute. `do-while` executes the body first, then checks the condition — guaranteed at least one execution. Use `do-while` for menu loops or input validation where you need at least one pass.
+
+**Q3: "What's new in Java 14+ switch?"**
+
+> Java 14 finalized switch expressions. They return values, use arrow `->` syntax with no fall-through, support multiple labels per case (`case 1, 2, 3 ->`), require exhaustiveness (must cover all cases), and use `yield` to return values from blocks. Java 21 added pattern matching — you can match on types and use guarded patterns with `when`.
+
+**Q4: "Can you use `switch` with `long`?"**
+
+> No. `switch` supports `byte`, `short`, `int`, `char`, `String`, and `enum`. Not `long`, `float`, `double`, or `boolean`. For `long`, use `if-else` chains. This is because `switch` is implemented as a jump table or lookup table in bytecode, which works with 32-bit values.
+
+**Q5: "What is a labeled statement in Java?"**
+
+> A label is an identifier followed by a colon placed before a loop. It allows `break label;` or `continue label;` to target a specific outer loop in nested structures. For example, `outer: for (...) { for (...) { break outer; } }` exits both loops. They're rare in production — prefer extracting inner loops into methods.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What is the output? for (int i=0; i<3; i++) { if (i==1) continue; System.out.print(i); }"
+  options={[
+    { text: "012" },
+    { text: "02", correct: true, explanation: "continue skips the rest of the current iteration. When i=1, continue jumps to the increment (i++), so println(1) is skipped. Output: 0, then 2." },
+    { text: "01" },
+    { text: "0" }
+  ]}
+/>
+
+<Quiz
+  question="What happens with switch(true) in classic Java switch?"
+  options={[
+    { text: "Works fine, matches the true case" },
+    { text: "Compiler error — switch doesn't support boolean", correct: true, explanation: "Classic switch supports byte, short, int, char, String, and enum — NOT boolean. This is a common misconception from other languages." },
+    { text: "Runtime exception" },
+    { text: "Falls through to default" }
+  ]}
+/>
+
+<Quiz
+  question="In a switch expression (Java 14+), what keyword returns a value from a block case?"
+  options={[
+    { text: "return" },
+    { text: "break" },
+    { text: "yield", correct: true, explanation: "In switch expressions, 'yield' returns a value from a block case: case 1 -> { yield \"one\"; }. 'return' exits the method, 'break' exits the switch but can't carry a value in the expression form." },
+    { text: "output" }
+  ]}
+/>
+
+<Quiz
+  question="How many times does the body execute? int x = 10; do { x++; } while (x < 5);"
+  options={[
+    { text: "0 times" },
+    { text: "1 time", correct: true, explanation: "do-while always executes the body at least once BEFORE checking the condition. The body runs (x becomes 11), then the condition x < 5 is checked — it's false, so the loop exits. Total: 1 execution." },
+    { text: "5 times" },
+    { text: "Infinite loop" }
+  ]}
+/>
+
+<Quiz
+  question="What does 'break outer;' do in a nested loop?"
+  options={[
+    { text: "Breaks only the inner loop" },
+    { text: "Breaks the loop labeled 'outer', exiting both inner and outer loops", correct: true, explanation: "A labeled break exits the specific loop identified by the label. 'outer:' must be placed before the outer loop. Without the label, break would only exit the innermost loop." },
+    { text: "Causes a compiler error — labels aren't valid in Java" },
+    { text: "Exits the method entirely" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="core-java"
+  cards={[
+    {
+      front: "What types does classic switch support?",
+      back: "byte, short, int, char, String (Java 7+), and enum. NOT long, float, double, or boolean. This is because switch compiles to a jump table which works with 32-bit values."
+    },
+    {
+      front: "What is switch fall-through and how does Java 14+ fix it?",
+      back: "Fall-through: when a case has no break, execution continues into the next case. Java 14+ switch expressions use arrow syntax (case X ->) which has no fall-through — each case is self-contained."
+    },
+    {
+      front: "What is the 'yield' keyword?",
+      back: "Used in switch expressions (Java 14+) to return a value from a block case: case 1 -> { yield \"one\"; }. It's NOT the same as return (which exits the method)."
+    },
+    {
+      front: "What's the difference between while and do-while?",
+      back: "while checks the condition BEFORE each iteration (may execute 0 times). do-while executes the body FIRST, then checks (always executes at least once)."
+    },
+    {
+      front: "What does 'continue' do vs 'break'?",
+      back: "break exits the entire loop. continue skips the rest of the current iteration and jumps to the next one (back to the condition check)."
+    },
+    {
+      front: "Can you modify a collection during for-each?",
+      back: "No — it throws ConcurrentModificationException. Use Iterator.remove() or collection.removeIf() instead. For-each uses an iterator internally and detects structural modification."
+    },
+    {
+      front: "What is pattern matching in switch (Java 21)?",
+      back: "You can match on types: case Integer i -> \"int\"; case String s when s.length() > 5 -> \"long string\". Works with sealed classes for exhaustive matching without default."
+    },
+    {
+      front: "What is a labeled break?",
+      back: "A label before a loop (outer: for...) lets you break/continue that specific loop from inside a nested loop. 'break outer;' exits both inner and outer loops."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Always use braces** with `if/else` — the dangling else problem and missing-brace bugs are real (Apple goto fail).
+
+2. **Switch expressions (Java 14+) eliminate fall-through** — use `->` syntax, `yield` for block returns, and the compiler enforces exhaustiveness.
+
+3. **`do-while` always executes once** — the condition is checked after the first iteration. This is the key difference from `while`.
+
+4. **`continue` skips to next iteration, `break` exits the loop** — with labels, both can target outer loops in nested structures.
+
+5. **`for-each` is read-only** — you cannot modify the collection during iteration. Use `removeIf()` or `Iterator.remove()` for safe removal.

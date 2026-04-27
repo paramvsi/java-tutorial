@@ -1,0 +1,437 @@
+---
+title: "Arrays"
+description: "Declaration, initialization, multidimensional arrays, jagged arrays, copying, sorting, and Array vs ArrayList — the data structure foundation"
+topic: "core-java"
+order: 6
+difficulty: "beginner"
+estimatedMinutes: 20
+tags: ["arrays", "multidimensional", "jagged", "arraycopy", "sorting", "searching", "ArrayList"]
+---
+
+# Arrays
+
+Arrays are the most primitive data structure in Java — fixed-size, contiguous memory, zero-indexed. They're the building block for ArrayList, HashMap's bucket array, and most collection internals. Interviewers test arrays to see if you understand memory layout, bounds checking, and when to use arrays vs collections. If you can't explain why `int[] a = {1,2,3}; int[] b = a; b[0] = 99;` changes `a[0]` too, you'll struggle with deeper topics.
+
+---
+
+## Array Declaration and Initialization
+
+```java
+// Declaration — both styles are valid, first is preferred
+int[] numbers;           // Java-style (preferred)
+int numbers2[];          // C-style (valid but discouraged)
+
+// Initialization — must specify size
+numbers = new int[5];    // [0, 0, 0, 0, 0] — default values
+
+// Declaration + initialization
+int[] scores = new int[3];        // [0, 0, 0]
+String[] names = new String[3];   // [null, null, null]
+
+// Inline initialization (no 'new' or size needed)
+int[] primes = {2, 3, 5, 7, 11};
+String[] days = {"Mon", "Tue", "Wed"};
+
+// Anonymous array (useful as method argument)
+printArray(new int[]{1, 2, 3});   // Can't use {1,2,3} without new here
+```
+
+**Key rules:**
+- Size is fixed at creation — cannot grow or shrink
+- Size must be a non-negative integer (0-length arrays are valid)
+- Elements get type defaults: `0` for numbers, `false` for boolean, `null` for objects
+- Array index starts at `0`, ends at `length - 1`
+
+---
+
+## Array Indexing and Length
+
+```java
+int[] arr = {10, 20, 30, 40, 50};
+
+arr[0]           // 10 — first element
+arr[4]           // 50 — last element
+arr[arr.length - 1]  // 50 — last element (safe way)
+arr.length       // 5 — note: it's a FIELD, not a method (no parentheses)
+
+// arr[5]        // ArrayIndexOutOfBoundsException at runtime
+// arr[-1]       // ArrayIndexOutOfBoundsException — no negative indexing in Java
+```
+
+<Callout type="warning" title="Common Trap">
+`arr.length` is a **field**, not a method. No parentheses. `String.length()` is a method with parentheses. `List.size()` is a method. Mixing these up is a common compile error.
+
+| Type | How to get size | Syntax |
+|------|----------------|--------|
+| Array | `arr.length` | Field (no `()`) |
+| String | `str.length()` | Method |
+| Collection | `list.size()` | Method |
+</Callout>
+
+---
+
+## Multidimensional Arrays
+
+A 2D array is an array of arrays:
+
+<Playground
+  title="2D Array — Matrix"
+  description="Regular 2D array where all rows have the same length"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // 3 rows × 4 columns
+        int[][] matrix = new int[3][4];
+
+        // Inline initialization
+        int[][] grid = {
+            {1, 2, 3},
+            {4, 5, 6},
+            {7, 8, 9}
+        };
+
+        // Access elements
+        System.out.println(grid[0][0]);  // 1 (row 0, col 0)
+        System.out.println(grid[2][2]);  // 9 (row 2, col 2)
+
+        // Iterate
+        for (int i = 0; i < grid.length; i++) {           // rows
+            for (int j = 0; j < grid[i].length; j++) {    // columns
+                System.out.print(grid[i][j] + " ");
+            }
+            System.out.println();
+        }
+
+        // For-each (cleaner)
+        for (int[] row : grid) {
+            for (int val : row) {
+                System.out.print(val + " ");
+            }
+            System.out.println();
+        }
+    }
+}`}
+/>
+
+### Jagged Arrays
+
+In Java, a 2D array is actually an array of arrays — and each inner array can have a different length:
+
+```java
+// Jagged array — rows have different lengths
+int[][] jagged = new int[3][];     // 3 rows, columns undefined
+jagged[0] = new int[]{1, 2};       // 2 columns
+jagged[1] = new int[]{3, 4, 5};   // 3 columns
+jagged[2] = new int[]{6};          // 1 column
+
+// Access: jagged[1][2] = 5
+// jagged[0][2] → ArrayIndexOutOfBoundsException (row 0 only has 2 elements)
+```
+
+**Memory layout:**
+```
+jagged → [ref0, ref1, ref2]
+              ↓       ↓       ↓
+           [1, 2]  [3,4,5]  [6]
+```
+
+Each row is a separate array object on the heap. The outer array holds references to these inner arrays. This is why `jagged[0].length` can differ from `jagged[1].length`.
+
+---
+
+## Array Copying
+
+Arrays are **reference types**. Assigning one array to another copies the reference, not the data:
+
+<Playground
+  title="Array Copying — Reference vs Value"
+  description="Assignment copies the reference; modifications affect both variables"
+  code={`import java.util.Arrays;
+
+public class Main {
+    public static void main(String[] args) {
+        int[] original = {1, 2, 3, 4, 5};
+
+        // BAD: Reference copy — both point to same array
+        int[] refCopy = original;
+        refCopy[0] = 99;
+        System.out.println("original[0] = " + original[0]);  // 99! Changed!
+
+        // GOOD: clone() — shallow copy
+        original[0] = 1;  // reset
+        int[] cloned = original.clone();
+        cloned[0] = 99;
+        System.out.println("original[0] after clone = " + original[0]);  // 1 (unchanged)
+
+        // GOOD: Arrays.copyOf()
+        int[] copied = Arrays.copyOf(original, original.length);
+        copied[0] = 88;
+        System.out.println("original[0] after copyOf = " + original[0]);  // 1 (unchanged)
+
+        // Partial copy with range
+        int[] partial = Arrays.copyOfRange(original, 1, 4);  // {2, 3, 4}
+        System.out.println("partial = " + Arrays.toString(partial));
+
+        // System.arraycopy() — fastest (native method)
+        int[] dest = new int[5];
+        System.arraycopy(original, 0, dest, 0, original.length);
+        System.out.println("arraycopy = " + Arrays.toString(dest));
+    }
+}`}
+/>
+
+**Copy methods ranked:**
+
+| Method | Speed | Creates New Array? | Notes |
+|--------|-------|--------------------|-------|
+| `System.arraycopy()` | Fastest (native) | No (copies into existing) | Low-level, most control |
+| `Arrays.copyOf()` | Fast | Yes | Can resize (pad with defaults) |
+| `clone()` | Fast | Yes | Simplest syntax |
+| Manual loop | Slowest | Yes | Most control for deep copy |
+
+<Callout type="warning" title="Shallow Copy Warning">
+`clone()`, `Arrays.copyOf()`, and `System.arraycopy()` all perform **shallow copies**. For arrays of objects, the new array holds references to the same objects — not copies of them. For a true deep copy of object arrays, you must copy each element individually.
+</Callout>
+
+---
+
+## Array Sorting and Searching
+
+```java
+import java.util.Arrays;
+
+int[] arr = {5, 2, 8, 1, 9, 3};
+
+// Sort (in-place, modifies original)
+Arrays.sort(arr);                    // [1, 2, 3, 5, 8, 9]
+
+// Sort a range
+int[] arr2 = {5, 2, 8, 1, 9, 3};
+Arrays.sort(arr2, 1, 4);            // [5, 1, 2, 8, 9, 3] — sorts index 1 to 3
+
+// Parallel sort (Java 8+ — faster for large arrays)
+Arrays.parallelSort(arr);
+
+// Binary search (array MUST be sorted first)
+int index = Arrays.binarySearch(arr, 5);  // Returns index of 5
+
+// If not found, returns -(insertion point) - 1
+int missing = Arrays.binarySearch(arr, 4);  // Returns negative value
+
+// Other utilities
+Arrays.fill(arr, 0);                // Fill all elements with 0
+Arrays.equals(arr1, arr2);          // Compare two arrays element by element
+Arrays.deepEquals(arr2d1, arr2d2);  // Compare multidimensional arrays
+System.out.println(Arrays.toString(arr));       // Print: [1, 2, 3, 5, 8, 9]
+System.out.println(Arrays.deepToString(arr2d)); // Print 2D array
+```
+
+<Callout type="warning" title="Common Mistake">
+`Arrays.binarySearch()` requires a **sorted array**. If the array isn't sorted, the result is undefined. Also, `arr.toString()` prints the reference (like `[I@1b6d3586`), not the contents. Always use `Arrays.toString(arr)`.
+</Callout>
+
+---
+
+## Array vs ArrayList
+
+| Feature | `int[]` / `String[]` | `ArrayList<Integer>` / `ArrayList<String>` |
+|---------|---------------------|-------------------------------------------|
+| Size | Fixed at creation | Dynamic (grows/shrinks) |
+| Primitives | Yes (`int[]`) | No (use wrappers: `Integer`) |
+| Type safety | Yes | Yes (with generics) |
+| Performance | Faster (no boxing, contiguous memory) | Slower (object overhead, boxing) |
+| Methods | None (use `Arrays.*`) | `add()`, `remove()`, `contains()`, etc. |
+| Null elements | Reference arrays: yes | Yes |
+| Memory | Compact | More overhead (object headers, pointers) |
+| Thread-safe | No | No (use `Collections.synchronizedList()`) |
+
+**When to use which:**
+- **Array** → fixed-size data, primitive types, performance-critical code, interop with legacy APIs
+- **ArrayList** → dynamic size, need add/remove, need utility methods, working with generics
+
+```java
+// Converting between them
+Integer[] arr = {1, 2, 3};
+List<Integer> list = Arrays.asList(arr);       // Fixed-size list (can't add/remove)
+List<Integer> mutable = new ArrayList<>(Arrays.asList(arr));  // Mutable copy
+
+// List back to array
+Integer[] back = list.toArray(new Integer[0]);
+
+// Streams (Java 8+)
+int[] primitives = {1, 2, 3};
+List<Integer> fromPrimitive = Arrays.stream(primitives).boxed().toList();
+```
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Printing arrays directly**
+```java
+int[] arr = {1, 2, 3};
+System.out.println(arr);                    // [I@1b6d3586 (useless!)
+System.out.println(Arrays.toString(arr));   // [1, 2, 3] (correct)
+```
+
+**2. Comparing arrays with `==`**
+```java
+int[] a = {1, 2, 3};
+int[] b = {1, 2, 3};
+System.out.println(a == b);              // false (different objects!)
+System.out.println(Arrays.equals(a, b)); // true (same content)
+```
+
+**3. ArrayIndexOutOfBoundsException**
+```java
+int[] arr = new int[5];
+arr[5] = 10;  // Runtime exception! Valid indices are 0-4
+```
+
+**4. Arrays.asList() returns a fixed-size list**
+```java
+List<String> list = Arrays.asList("a", "b", "c");
+list.add("d");  // UnsupportedOperationException!
+// Use: new ArrayList<>(Arrays.asList("a", "b", "c")) for a mutable list
+```
+
+**5. Reference copy confusion**
+```java
+int[] a = {1, 2, 3};
+int[] b = a;          // Both point to the same array
+b[0] = 99;
+System.out.println(a[0]);  // 99 — a is changed too!
+```
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What's the difference between `length`, `length()`, and `size()`?"**
+
+> `length` is a field on arrays (no parentheses): `arr.length`. `length()` is a method on String: `str.length()`. `size()` is a method on Collections: `list.size()`. They all return the count of elements but come from different types.
+
+**Q2: "How do you copy an array without sharing references?"**
+
+> Use `Arrays.copyOf()`, `clone()`, or `System.arraycopy()`. All create a new array with copied values. But for object arrays, these are shallow copies — the new array references the same objects. For a deep copy, iterate and clone each element individually.
+
+**Q3: "Why does printing an array show `[I@1b6d3586`?"**
+
+> Arrays don't override `toString()` from Object. The output is the type code (`[I` means int array) plus the hash code in hex. Use `Arrays.toString(arr)` for readable output, or `Arrays.deepToString()` for multidimensional arrays.
+
+**Q4: "Can you resize an array in Java?"**
+
+> No. Arrays have a fixed size set at creation. To "resize," you create a new, larger array and copy elements over — which is exactly what `ArrayList` does internally. `Arrays.copyOf(arr, newLength)` is a convenient way to do this manually.
+
+**Q5: "What is a jagged array?"**
+
+> A jagged array is a 2D array where each row has a different number of columns. In Java, a 2D array is an array of array references, and each inner array can be independently sized. Declared as `int[][] jagged = new int[3][];` then each row is initialized separately.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What is the output? int[] a = {1,2,3}; int[] b = a; b[0] = 99; System.out.println(a[0]);"
+  options={[
+    { text: "1" },
+    { text: "99", correct: true, explanation: "int[] b = a copies the REFERENCE, not the array. Both a and b point to the same array in memory. Modifying b[0] also modifies a[0]. Use Arrays.copyOf() or clone() for an independent copy." },
+    { text: "Compiler error" },
+    { text: "ArrayIndexOutOfBoundsException" }
+  ]}
+/>
+
+<Quiz
+  question="What does Arrays.asList(1, 2, 3).add(4) do?"
+  options={[
+    { text: "Returns [1, 2, 3, 4]" },
+    { text: "Throws UnsupportedOperationException at runtime", correct: true, explanation: "Arrays.asList() returns a fixed-size list backed by the array. You can modify existing elements (set) but cannot add or remove. Wrap it: new ArrayList<>(Arrays.asList(1,2,3)) for a fully mutable list." },
+    { text: "Compiler error" },
+    { text: "Returns [1, 2, 3] unchanged" }
+  ]}
+/>
+
+<Quiz
+  question="What is arr.length for int[] arr = new int[0]?"
+  options={[
+    { text: "NullPointerException" },
+    { text: "0", correct: true, explanation: "Zero-length arrays are valid in Java. arr.length returns 0. The array exists (is not null) but contains no elements. This is useful as a return value to mean 'no results' without returning null." },
+    { text: "Compiler error — can't create empty array" },
+    { text: "-1" }
+  ]}
+/>
+
+<Quiz
+  question="Which method is fastest for copying arrays?"
+  options={[
+    { text: "Manual for loop" },
+    { text: "Arrays.copyOf()" },
+    { text: "System.arraycopy()", correct: true, explanation: "System.arraycopy() is a native method that uses optimized memory copying (like memcpy in C). It's the fastest option. Arrays.copyOf() internally calls System.arraycopy(). clone() is close. Manual loops are slowest." },
+    { text: "clone()" }
+  ]}
+/>
+
+<Quiz
+  question="What does Arrays.deepEquals() do that Arrays.equals() doesn't?"
+  options={[
+    { text: "Compares array references" },
+    { text: "Recursively compares nested/multidimensional arrays", correct: true, explanation: "Arrays.equals() does a shallow comparison — for 2D arrays, it compares the inner array references, not their contents. Arrays.deepEquals() recursively compares elements, so two 2D arrays with the same values return true." },
+    { text: "Sorts before comparing" },
+    { text: "Handles null arrays" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="core-java"
+  cards={[
+    {
+      front: "What is the difference between length, length(), and size()?",
+      back: "arr.length → array field (no parens). str.length() → String method. list.size() → Collection method. All return element count but from different types."
+    },
+    {
+      front: "What happens when you assign one array to another?",
+      back: "Reference copy — both variables point to the SAME array. Modifying one modifies the other. Use Arrays.copyOf(), clone(), or System.arraycopy() for an independent copy."
+    },
+    {
+      front: "Why does System.out.println(arr) print '[I@1b6d3586'?",
+      back: "Arrays don't override toString(). [I = int array, @hex = hash code. Use Arrays.toString(arr) for readable output, Arrays.deepToString() for 2D arrays."
+    },
+    {
+      front: "What is a jagged array?",
+      back: "A 2D array where each row has a different number of columns. Declared as int[][] jagged = new int[3][]; — each row is a separate array object allocated independently."
+    },
+    {
+      front: "Can you resize an array in Java?",
+      back: "No — arrays are fixed-size. To 'resize', create a new array and copy: Arrays.copyOf(arr, newLength). ArrayList does this internally and doubles capacity when full."
+    },
+    {
+      front: "What does Arrays.asList() return?",
+      back: "A fixed-size List backed by the original array. Can set() elements but NOT add() or remove() — throws UnsupportedOperationException. Wrap in new ArrayList<>() for a mutable list."
+    },
+    {
+      front: "Are array copies shallow or deep?",
+      back: "clone(), Arrays.copyOf(), and System.arraycopy() are all SHALLOW copies. For object arrays, the new array references the same objects. Deep copy requires iterating and cloning each element."
+    },
+    {
+      front: "What does Arrays.binarySearch() require?",
+      back: "The array MUST be sorted first. If not sorted, result is undefined. Returns the index if found, or -(insertion point) - 1 if not found."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Arrays are fixed-size, reference types** — assigning `b = a` copies the reference, not the data. Use `Arrays.copyOf()` for independent copies.
+
+2. **`arr.length` is a field, not a method** — no parentheses. Contrast with `String.length()` and `List.size()`. Mixing these up is a common mistake.
+
+3. **All standard copy methods are shallow** — `clone()`, `Arrays.copyOf()`, `System.arraycopy()` copy references for object arrays. Deep copy requires manual iteration.
+
+4. **`Arrays.toString()` for printing, `Arrays.equals()` for comparing** — the default `toString()` and `==` on arrays are useless (they work on references).
+
+5. **Use ArrayList over arrays** when you need dynamic sizing, add/remove operations, or utility methods. Use arrays for primitives, performance-critical code, or fixed-size data.

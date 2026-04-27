@@ -1,0 +1,628 @@
+---
+title: "Classes and Objects"
+description: "Class definition, object creation, this keyword, Object class methods, equals/hashCode contract, cloning, and toString — the OOP building blocks interviewers always test"
+topic: "oop"
+order: 1
+difficulty: "beginner"
+estimatedMinutes: 25
+tags: ["class", "object", "this", "equals", "hashCode", "toString", "clone", "getClass", "finalize"]
+---
+
+# Classes and Objects
+
+Every Java interview eventually gets to OOP. The interviewer isn't checking if you know what a class is — they're checking if you understand the `equals()`/`hashCode()` contract, the difference between shallow and deep cloning, why `finalize()` was deprecated, and how `this` works in constructor chaining. These questions separate developers who've read the Javadoc from those who've actually debugged broken `HashMap` lookups caused by inconsistent `hashCode()` implementations.
+
+---
+
+## Class Definition
+
+A class is a blueprint for objects. It defines the state (fields) and behavior (methods):
+
+```java
+public class Employee {
+    // Fields (state)
+    private String name;
+    private int id;
+    private double salary;
+
+    // Constructor (creates objects)
+    public Employee(String name, int id, double salary) {
+        this.name = name;
+        this.id = id;
+        this.salary = salary;
+    }
+
+    // Methods (behavior)
+    public double calculateBonus() {
+        return salary * 0.1;
+    }
+
+    // Getter
+    public String getName() {
+        return name;
+    }
+}
+```
+
+**A class can contain:**
+- Fields (instance and static variables)
+- Constructors
+- Methods (instance and static)
+- Nested classes and interfaces
+- Initializer blocks (static and instance)
+- Enum declarations
+
+---
+
+## Object Creation
+
+Objects are instances of a class, created with the `new` keyword:
+
+```java
+Employee emp = new Employee("Alice", 101, 75000);
+```
+
+**What happens when `new Employee(...)` executes:**
+
+```
+1. Memory allocated on the HEAP for the object
+2. Fields initialized to default values (null, 0, false)
+3. Instance initializer blocks run (in source order)
+4. Constructor body executes
+5. Reference returned and assigned to 'emp'
+```
+
+**Other ways to create objects (interview favorites):**
+
+```java
+// 1. new keyword (most common)
+Employee e1 = new Employee("Alice", 1, 50000);
+
+// 2. Reflection
+Employee e2 = Employee.class.getDeclaredConstructor(
+    String.class, int.class, double.class
+).newInstance("Bob", 2, 60000);
+
+// 3. clone() (if class implements Cloneable)
+Employee e3 = (Employee) e1.clone();
+
+// 4. Deserialization (if class implements Serializable)
+// ObjectInputStream reconstructs the object from bytes
+
+// 5. Factory method (design pattern, not a language feature)
+Employee e4 = Employee.of("Charlie", 3, 70000);
+```
+
+---
+
+## Object Reference Variables
+
+A reference variable holds the **memory address** of an object, not the object itself:
+
+<Playground
+  title="Reference vs Object"
+  description="Multiple references can point to the same object"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // 'a' holds a reference (address) to the object
+        int[] a = {1, 2, 3};
+
+        // 'b' gets a COPY of the reference — same object
+        int[] b = a;
+        b[0] = 99;
+        System.out.println(a[0]);  // 99 — same object!
+
+        // Reassigning 'b' doesn't affect 'a'
+        b = new int[]{10, 20, 30};
+        System.out.println(a[0]);  // 99 — 'a' still points to original
+
+        // null means "no object"
+        int[] c = null;
+        // c.length → NullPointerException — no object to access
+    }
+}`}
+/>
+
+**Key concepts:**
+- **Java is always pass-by-value** — but for objects, the "value" is the reference (address). You can modify the object through the reference, but you can't make the caller's variable point to a different object.
+- `==` on references checks if they point to the same object (identity)
+- `.equals()` checks if two objects are logically equivalent (equality)
+
+---
+
+## Instance Members vs Static Members
+
+```java
+public class Counter {
+    // Instance — one per object
+    int instanceCount = 0;
+
+    // Static — one per class, shared by all objects
+    static int staticCount = 0;
+
+    Counter() {
+        instanceCount++;
+        staticCount++;
+    }
+
+    // Instance method — can access both instance and static members
+    void instanceMethod() {
+        System.out.println(instanceCount);  // OK
+        System.out.println(staticCount);    // OK
+    }
+
+    // Static method — can ONLY access static members
+    static void staticMethod() {
+        // System.out.println(instanceCount); // Compiler error!
+        System.out.println(staticCount);      // OK
+    }
+}
+```
+
+**Rule:** Static members belong to the class. Instance members belong to objects. Static methods cannot access instance members because there's no `this` reference — they don't know which object you mean.
+
+---
+
+## The `this` Keyword
+
+`this` is a reference to the **current object**:
+
+```java
+public class Person {
+    private String name;
+    private int age;
+
+    // 1. Disambiguate field from parameter
+    public Person(String name, int age) {
+        this.name = name;     // this.name = field, name = parameter
+        this.age = age;
+    }
+
+    // 2. Call another constructor (constructor chaining)
+    public Person(String name) {
+        this(name, 0);        // Calls the 2-arg constructor — MUST be first statement
+    }
+
+    // 3. Pass current object as argument
+    public void register() {
+        Registry.add(this);   // Passes this object to another method
+    }
+
+    // 4. Return current object (for method chaining / builder pattern)
+    public Person setName(String name) {
+        this.name = name;
+        return this;
+    }
+}
+
+// Method chaining
+Person p = new Person("Alice").setName("Bob");
+```
+
+<Callout type="warning" title="Common Mistake">
+`this()` must be the **first statement** in a constructor. You can't call `this()` and `super()` in the same constructor — only one or the other, and it must be first.
+</Callout>
+
+---
+
+## Object Class Methods
+
+Every class in Java implicitly extends `java.lang.Object`. It provides these methods:
+
+| Method | Purpose | Override? |
+|--------|---------|-----------|
+| `toString()` | String representation | Yes — always |
+| `equals(Object)` | Logical equality | Yes — when needed |
+| `hashCode()` | Hash value for collections | Yes — when you override equals |
+| `getClass()` | Runtime class info | No — it's `final` |
+| `clone()` | Copy the object | Yes — if you implement `Cloneable` |
+| `finalize()` | Cleanup before GC | No — **deprecated** since Java 9 |
+| `wait()`, `notify()`, `notifyAll()` | Thread synchronization | No — rarely overridden |
+
+---
+
+## toString()
+
+The default `toString()` returns `ClassName@hexHashCode` — useless for debugging:
+
+```java
+public class Person {
+    private String name;
+    private int age;
+
+    // Without override
+    // new Person("Alice", 30).toString() → "Person@1b6d3586"
+
+    // With override — useful
+    @Override
+    public String toString() {
+        return "Person{name='" + name + "', age=" + age + "}";
+    }
+    // new Person("Alice", 30).toString() → "Person{name='Alice', age=30}"
+}
+```
+
+**Best practices:**
+- Always override `toString()` — it's used in logging, debugging, and string concatenation
+- Include all relevant fields
+- Use `String.format()` or `StringBuilder` for complex formats
+- Records (Java 16+) generate `toString()` automatically
+
+---
+
+## equals() and hashCode() — The Contract
+
+This is a **top-5 Java interview topic**. The `equals()`/`hashCode()` contract is critical for `HashMap`, `HashSet`, and any collection that uses hashing.
+
+### The Contract (from the Javadoc)
+
+1. **If `a.equals(b)` is `true`, then `a.hashCode() == b.hashCode()` must be `true`**
+2. If `a.hashCode() == b.hashCode()`, `a.equals(b)` may or may not be `true` (hash collisions)
+3. If `a.equals(b)` is `false`, their hash codes can be anything
+
+**Breaking this contract breaks HashMap:**
+
+```
+If equals() says two objects are equal but they have different hashCodes:
+→ HashMap puts them in different buckets
+→ You can insert "duplicate" keys
+→ get() with an equal key may not find the value
+→ Your program silently returns wrong data
+```
+
+### Correct Implementation
+
+<Playground
+  title="equals() and hashCode() done right"
+  description="The pattern every Java class should follow"
+  code={`import java.util.Objects;
+
+public class Main {
+    public static void main(String[] args) {
+        Person p1 = new Person("Alice", 30);
+        Person p2 = new Person("Alice", 30);
+        Person p3 = new Person("Bob", 25);
+
+        System.out.println(p1.equals(p2));    // true — same name and age
+        System.out.println(p1.equals(p3));    // false
+        System.out.println(p1.hashCode() == p2.hashCode());  // true — contract satisfied
+
+        // Works correctly in HashMap
+        java.util.Map<Person, String> map = new java.util.HashMap<>();
+        map.put(p1, "Engineer");
+        System.out.println(map.get(p2));      // "Engineer" — found via equal key
+    }
+}
+
+class Person {
+    private final String name;
+    private final int age;
+
+    Person(String name, int age) {
+        this.name = name;
+        this.age = age;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;                  // Same reference
+        if (!(o instanceof Person p)) return false;  // Type check + cast (Java 16+)
+        return age == p.age && Objects.equals(name, p.name);  // Field comparison
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(name, age);              // Must use same fields as equals
+    }
+
+    @Override
+    public String toString() {
+        return "Person{name='" + name + "', age=" + age + "}";
+    }
+}`}
+/>
+
+<Callout type="tip" title="Interview Tip">
+When asked to implement `equals()`, follow this exact pattern: (1) reference check with `==`, (2) type check with `instanceof`, (3) cast, (4) compare all significant fields. Always override `hashCode()` using the same fields. Use `Objects.hash()` and `Objects.equals()` for null-safe implementation.
+</Callout>
+
+---
+
+## Object Cloning (Shallow vs Deep)
+
+`clone()` creates a copy of an object. But the default is **shallow**:
+
+```java
+public class Team implements Cloneable {
+    String name;
+    List<String> members;  // Reference type
+
+    @Override
+    protected Team clone() throws CloneNotSupportedException {
+        return (Team) super.clone();  // SHALLOW clone
+    }
+}
+
+Team original = new Team();
+original.name = "Alpha";
+original.members = new ArrayList<>(List.of("Alice", "Bob"));
+
+Team cloned = original.clone();
+cloned.members.add("Charlie");
+
+// original.members is ["Alice", "Bob", "Charlie"] — SHARED reference!
+// Shallow clone copied the reference, not the list itself
+```
+
+**Deep clone — copy everything:**
+
+```java
+@Override
+protected Team clone() throws CloneNotSupportedException {
+    Team copy = (Team) super.clone();
+    copy.members = new ArrayList<>(this.members);  // Deep copy the list
+    return copy;
+}
+```
+
+**Modern alternatives to `clone()`:**
+- Copy constructor: `new Person(otherPerson)`
+- Static factory: `Person.copyOf(otherPerson)`
+- Serialization (heavy but true deep copy)
+- Records are immutable — no cloning needed
+
+<Callout type="info" title="Effective Java Advice">
+Joshua Bloch (Effective Java) recommends avoiding `clone()` entirely. Use copy constructors or factory methods instead. The `Cloneable` interface is considered a broken design — it doesn't even declare the `clone()` method.
+</Callout>
+
+---
+
+## finalize() — Deprecated
+
+`finalize()` was intended for cleanup before garbage collection. It's **deprecated since Java 9** and **removed for subclassing in Java 18**:
+
+```java
+// DON'T use this
+@Override
+protected void finalize() throws Throwable {
+    // Cleanup resources
+    super.finalize();
+}
+```
+
+**Why it's deprecated:**
+- No guarantee when (or if) it runs
+- Causes GC performance issues (objects go to a finalization queue)
+- Can accidentally resurrect objects
+- Makes objects live longer than necessary
+
+**Modern alternatives:**
+- `try-with-resources` for `AutoCloseable` resources
+- `Cleaner` class (Java 9+) for native resources
+- Explicit `close()` methods
+
+---
+
+## getClass()
+
+Returns the runtime class of an object. It's `final` — you can't override it:
+
+```java
+Object obj = "Hello";
+System.out.println(obj.getClass());           // class java.lang.String
+System.out.println(obj.getClass().getName());  // java.lang.String
+System.out.println(obj.getClass().getSimpleName()); // String
+
+// Useful for type checking (alternative to instanceof)
+if (obj.getClass() == String.class) {
+    // Exact type match — doesn't match subclasses
+}
+
+// instanceof includes subclasses
+if (obj instanceof CharSequence) {
+    // Matches String, StringBuilder, etc.
+}
+```
+
+**`getClass()` vs `instanceof`:**
+- `getClass() == X.class` → exact type match only
+- `instanceof X` → matches X and all subclasses
+- Use `instanceof` in `equals()` if you want subclass equality, `getClass()` if you don't
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Overriding `equals()` without `hashCode()`**
+```java
+// BROKEN — HashMap won't work correctly
+@Override
+public boolean equals(Object o) { ... }
+// Missing hashCode()! Two equal objects may get different hash codes
+```
+
+**2. Using `==` instead of `.equals()` for objects**
+```java
+Person p1 = new Person("Alice");
+Person p2 = new Person("Alice");
+p1 == p2       // false — different objects
+p1.equals(p2)  // true (if equals is implemented correctly)
+```
+
+**3. Forgetting `this` in constructors**
+```java
+Person(String name) {
+    name = name;        // BUG — assigns parameter to itself
+    this.name = name;   // CORRECT
+}
+```
+
+**4. Shallow clone modifies the original**
+```java
+Team clone = original.clone();
+clone.members.add("New");
+// original.members also has "New" — shared reference!
+```
+
+**5. `equals()` parameter type wrong**
+```java
+// WRONG — this is overloading, not overriding
+public boolean equals(Person other) { ... }  // Parameter is Person, not Object
+
+// CORRECT — must match Object.equals(Object)
+@Override
+public boolean equals(Object other) { ... }  // Use @Override to catch this
+```
+
+---
+
+## Comparisons
+
+| Concept | `==` | `.equals()` | `.hashCode()` |
+|---------|------|-------------|---------------|
+| Compares | Reference identity | Logical equality | Hash value |
+| Default behavior | Same object? | Same as `==` | Memory-based |
+| Override? | Can't | Yes | Yes (with equals) |
+| Null-safe? | Yes (`null == null` is true) | No (`null.equals()` → NPE) | No |
+| Used by | Reference comparison | Collection contains/remove | HashMap, HashSet bucket placement |
+
+| Clone Approach | Shallow | Deep | Copy Constructor |
+|----------------|---------|------|-----------------|
+| Primitive fields | Copies value | Copies value | Copies value |
+| Reference fields | Copies reference | Copies object | Copies object |
+| Cloneable needed | Yes | Yes | No |
+| Recommended | No | No | **Yes** |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What is the equals/hashCode contract?"**
+
+> If two objects are equal according to `equals()`, they must have the same `hashCode()`. The reverse isn't required — two objects with the same hash code may not be equal (collision). Breaking this contract causes HashMap to malfunction: equal keys may land in different buckets, making lookups fail silently.
+
+**Q2: "How many ways can you create an object in Java?"**
+
+> Five main ways: (1) `new` keyword, (2) reflection with `Class.newInstance()` or `Constructor.newInstance()`, (3) `clone()` on a Cloneable object, (4) deserialization via ObjectInputStream, (5) factory methods. Of these, only `new` and reflection call constructors. `clone()` and deserialization bypass constructors.
+
+**Q3: "Is Java pass-by-value or pass-by-reference?"**
+
+> Java is always **pass-by-value**. For primitives, the value is copied. For objects, the reference (address) is copied — but it's still a copy. You can modify the object through the copied reference, but you can't make the caller's variable point to a different object. Swapping two references inside a method doesn't affect the caller.
+
+**Q4: "Why is `finalize()` deprecated?"**
+
+> Three reasons: (1) No guarantee when or if it runs — the GC may never call it. (2) Performance penalty — finalizable objects go through an extra GC cycle. (3) It can resurrect objects by assigning `this` to a static field. Modern alternatives are try-with-resources for I/O and `Cleaner` for native resources.
+
+**Q5: "What's the difference between shallow and deep cloning?"**
+
+> Shallow cloning copies the object and its primitive fields, but reference fields still point to the same objects as the original. Deep cloning recursively copies all referenced objects too, creating fully independent copies. Default `clone()` is shallow. For deep cloning, override `clone()` and copy each reference field, or use a copy constructor.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="If you override equals() but not hashCode(), what breaks?"
+  options={[
+    { text: "Compiler error" },
+    { text: "HashMap and HashSet won't work correctly", correct: true, explanation: "Equal objects may get different hash codes, landing in different buckets. HashMap.get() with an equal key won't find the value because it looks in the wrong bucket. The code compiles and runs — it just silently returns wrong results." },
+    { text: "equals() throws an exception" },
+    { text: "Nothing — hashCode() is optional" }
+  ]}
+/>
+
+<Quiz
+  question="What does clone() do by default (without overriding)?"
+  options={[
+    { text: "Deep copy — copies everything recursively" },
+    { text: "Shallow copy — copies primitives, shares reference fields", correct: true, explanation: "Object.clone() creates a new object and copies all fields. For primitives, the value is copied. For references, the pointer is copied — both original and clone reference the SAME objects. Modifying a referenced object through the clone affects the original too." },
+    { text: "Throws CloneNotSupportedException always" },
+    { text: "Returns null" }
+  ]}
+/>
+
+<Quiz
+  question="What does 'this()' do in a constructor?"
+  options={[
+    { text: "Calls the parent class constructor" },
+    { text: "Calls another constructor in the same class", correct: true, explanation: "this() invokes another constructor of the SAME class (constructor chaining). super() calls the PARENT class constructor. Both must be the first statement — you can't use both in the same constructor." },
+    { text: "Creates a new instance of the current class" },
+    { text: "Returns the current object" }
+  ]}
+/>
+
+<Quiz
+  question="Is Java pass-by-value or pass-by-reference?"
+  options={[
+    { text: "Pass-by-reference for objects, pass-by-value for primitives" },
+    { text: "Always pass-by-value", correct: true, explanation: "Java is ALWAYS pass-by-value. For objects, the 'value' being passed is the reference (memory address) — but it's a COPY of the reference. You can modify the object through it, but reassigning the parameter inside the method doesn't affect the caller's variable." },
+    { text: "Always pass-by-reference" },
+    { text: "Depends on the type" }
+  ]}
+/>
+
+<Quiz
+  question="What does @Override do when placed on equals(Person other)?"
+  options={[
+    { text: "Compiles successfully — it overrides Object.equals()" },
+    { text: "Compiler error — the parameter type must be Object, not Person", correct: true, explanation: "@Override tells the compiler to verify you're actually overriding a superclass method. equals(Person) has a different signature than equals(Object), so it's overloading, not overriding. @Override catches this mistake at compile time — without it, you'd have a subtle bug." },
+    { text: "Runtime exception" },
+    { text: "No effect — @Override is just documentation" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="oop"
+  cards={[
+    {
+      front: "What is the equals()/hashCode() contract?",
+      back: "If a.equals(b) is true, then a.hashCode() == b.hashCode() MUST be true. Breaking this makes HashMap/HashSet malfunction — equal keys may land in different buckets, causing silent lookup failures."
+    },
+    {
+      front: "How many ways can you create an object in Java?",
+      back: "5 ways: (1) new keyword, (2) reflection (Class.newInstance), (3) clone(), (4) deserialization, (5) factory methods. Only new and reflection call constructors."
+    },
+    {
+      front: "Is Java pass-by-value or pass-by-reference?",
+      back: "Always pass-by-value. For objects, the VALUE passed is a copy of the reference. You can modify the object through it, but can't make the caller's variable point elsewhere."
+    },
+    {
+      front: "What is 'this' in Java?",
+      back: "A reference to the current object. Used to: (1) disambiguate fields from parameters, (2) call another constructor (this()), (3) pass current object as argument, (4) return current object for chaining."
+    },
+    {
+      front: "Shallow vs deep clone?",
+      back: "Shallow: copies primitives, shares references (default clone()). Deep: recursively copies all referenced objects. Shallow means modifying a reference field in the clone affects the original."
+    },
+    {
+      front: "Why was finalize() deprecated?",
+      back: "No guarantee when/if it runs, GC performance penalty, can resurrect objects. Use try-with-resources for I/O, Cleaner for native resources instead."
+    },
+    {
+      front: "getClass() vs instanceof?",
+      back: "getClass() == X.class: exact type match only. instanceof X: matches X AND all subclasses. Use instanceof in equals() for flexible equality, getClass() for strict type matching."
+    },
+    {
+      front: "What's the correct equals() implementation pattern?",
+      back: "(1) if (this == o) return true; (2) if (!(o instanceof MyClass c)) return false; (3) compare all significant fields. Always override hashCode() with the SAME fields. Use @Override annotation."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Always override `equals()` AND `hashCode()` together** — breaking the contract makes HashMap/HashSet silently malfunction. Use `Objects.hash()` and `Objects.equals()`.
+
+2. **Java is always pass-by-value** — for objects, a copy of the reference is passed. You can modify the object but can't reassign the caller's variable.
+
+3. **Default `clone()` is shallow** — reference fields share the same objects. Use copy constructors instead of `clone()` — they're clearer and don't require `Cloneable`.
+
+4. **`this` serves 4 purposes** — disambiguate fields, chain constructors, pass current object, return for fluent APIs. `this()` must be the first statement in a constructor.
+
+5. **Use `@Override` on every override** — it catches bugs like `equals(Person)` vs `equals(Object)` at compile time instead of producing silent runtime failures.

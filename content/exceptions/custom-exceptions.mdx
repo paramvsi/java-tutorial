@@ -1,0 +1,557 @@
+---
+title: "Custom Exceptions & Best Practices"
+description: "Creating custom exceptions, checked vs unchecked choice, exception chaining, propagation, logging, and the production-tested patterns that separate beginners from professionals"
+topic: "exceptions"
+order: 2
+difficulty: "intermediate"
+estimatedMinutes: 20
+tags: ["custom-exceptions", "best-practices", "exception-chaining", "propagation", "logging", "suppressed-exceptions"]
+---
+
+# Custom Exceptions & Best Practices
+
+Standard exceptions cover general cases, but production applications need domain-specific exceptions: `InsufficientFundsException`, `UserNotFoundException`, `InvalidOrderStateException`. Interviewers ask about custom exceptions to see if you understand when to create them, whether to make them checked or unchecked, and how to structure exception hierarchies. The best practices section covers patterns that separate junior "catch and swallow" code from senior-level exception handling.
+
+---
+
+## Creating Custom Exceptions
+
+### Custom Checked Exception
+
+```java
+// Checked — caller MUST handle
+public class InsufficientFundsException extends Exception {
+    private final double deficit;
+
+    public InsufficientFundsException(String message, double deficit) {
+        super(message);
+        this.deficit = deficit;
+    }
+
+    public InsufficientFundsException(String message, double deficit, Throwable cause) {
+        super(message, cause);
+        this.deficit = deficit;
+    }
+
+    public double getDeficit() {
+        return deficit;
+    }
+}
+
+// Usage
+public void withdraw(double amount) throws InsufficientFundsException {
+    if (amount > balance) {
+        throw new InsufficientFundsException(
+            "Cannot withdraw " + amount + " from balance " + balance,
+            amount - balance
+        );
+    }
+    balance -= amount;
+}
+```
+
+### Custom Unchecked Exception
+
+```java
+// Unchecked — caller doesn't have to handle
+public class UserNotFoundException extends RuntimeException {
+    private final String userId;
+
+    public UserNotFoundException(String userId) {
+        super("User not found: " + userId);
+        this.userId = userId;
+    }
+
+    public UserNotFoundException(String userId, Throwable cause) {
+        super("User not found: " + userId, cause);
+        this.userId = userId;
+    }
+
+    public String getUserId() {
+        return userId;
+    }
+}
+
+// Usage — no throws declaration needed
+public User findUser(String id) {
+    return userRepository.findById(id)
+        .orElseThrow(() -> new UserNotFoundException(id));
+}
+```
+
+### Exception Hierarchy for a Project
+
+<Playground
+  title="Custom Exception Hierarchy"
+  description="A well-structured exception hierarchy for an e-commerce application"
+  code={`public class Main {
+    public static void main(String[] args) {
+        try {
+            processOrder("ORD-001");
+        } catch (OrderException e) {
+            System.out.println("Order error: " + e.getMessage());
+            System.out.println("Error code: " + e.getErrorCode());
+            if (e.getCause() != null) {
+                System.out.println("Caused by: " + e.getCause().getMessage());
+            }
+        }
+    }
+
+    static void processOrder(String orderId) {
+        // Simulating a payment failure
+        throw new PaymentDeclinedException(orderId, "Card expired");
+    }
+}
+
+// Base exception for the application
+abstract class OrderException extends RuntimeException {
+    private final String errorCode;
+
+    OrderException(String message, String errorCode) {
+        super(message);
+        this.errorCode = errorCode;
+    }
+
+    OrderException(String message, String errorCode, Throwable cause) {
+        super(message, cause);
+        this.errorCode = errorCode;
+    }
+
+    String getErrorCode() { return errorCode; }
+}
+
+// Specific exceptions
+class OrderNotFoundException extends OrderException {
+    OrderNotFoundException(String orderId) {
+        super("Order not found: " + orderId, "ORDER_NOT_FOUND");
+    }
+}
+
+class PaymentDeclinedException extends OrderException {
+    PaymentDeclinedException(String orderId, String reason) {
+        super("Payment declined for " + orderId + ": " + reason, "PAYMENT_DECLINED");
+    }
+}
+
+class InventoryException extends OrderException {
+    InventoryException(String productId, int requested, int available) {
+        super("Insufficient stock for " + productId + ": requested " + requested + ", available " + available,
+              "INSUFFICIENT_STOCK");
+    }
+}`}
+/>
+
+---
+
+## Checked vs Unchecked — When to Choose
+
+| Choose Checked When | Choose Unchecked When |
+|---------------------|----------------------|
+| Caller can meaningfully recover | Caller can't do anything about it |
+| Failure is expected in normal flow | Failure indicates a bug |
+| External system failure (I/O, network) | Programming error (null, bad argument) |
+| Caller MUST have a plan | Caller should fix the code |
+| Example: `InsufficientFundsException` | Example: `UserNotFoundException` |
+
+**Modern trend:** Most frameworks (Spring, Hibernate) use unchecked exceptions. The argument: if the caller can't recover, forcing them to catch adds boilerplate without value. Spring's `DataAccessException`, `HttpClientErrorException` are all unchecked.
+
+<Callout type="tip" title="Interview Tip">
+"When do you use checked vs unchecked?" — "Checked when the caller can and should recover — like insufficient funds where the user can add money. Unchecked when it's a programming error or unrecoverable — like user not found. Modern frameworks prefer unchecked because most exceptions are either bugs (fix the code) or unrecoverable failures (let them propagate to a global handler)."
+</Callout>
+
+---
+
+## Exception Chaining
+
+Always preserve the original cause when wrapping exceptions:
+
+```java
+// BAD — original cause lost
+public User getUser(String id) {
+    try {
+        return database.query("SELECT * FROM users WHERE id = ?", id);
+    } catch (SQLException e) {
+        throw new UserNotFoundException(id);           // Original stack trace GONE!
+    }
+}
+
+// GOOD — original cause preserved
+public User getUser(String id) {
+    try {
+        return database.query("SELECT * FROM users WHERE id = ?", id);
+    } catch (SQLException e) {
+        throw new UserNotFoundException(id, e);        // e preserved as cause
+    }
+}
+
+// Accessing the chain
+try {
+    getUser("123");
+} catch (UserNotFoundException e) {
+    System.out.println(e.getMessage());              // "User not found: 123"
+    System.out.println(e.getCause().getMessage());   // Original SQL error
+    e.printStackTrace();                              // Full chain visible
+}
+```
+
+---
+
+## Suppressed Exceptions
+
+In try-with-resources, if both the main block and `close()` throw, the close exception is **suppressed** (not lost):
+
+```java
+public class FaultyResource implements AutoCloseable {
+    public void doWork() {
+        throw new RuntimeException("Work failed");
+    }
+
+    @Override
+    public void close() {
+        throw new RuntimeException("Close failed");
+    }
+}
+
+try (FaultyResource r = new FaultyResource()) {
+    r.doWork();
+} catch (RuntimeException e) {
+    System.out.println("Primary: " + e.getMessage());      // "Work failed"
+    for (Throwable s : e.getSuppressed()) {
+        System.out.println("Suppressed: " + s.getMessage()); // "Close failed"
+    }
+}
+```
+
+---
+
+## Exception Propagation
+
+When an exception is thrown, it propagates **up the call stack** until caught:
+
+```java
+void methodA() {
+    methodB();         // If methodB throws and doesn't catch, it propagates here
+}
+
+void methodB() {
+    methodC();         // If methodC throws and doesn't catch, it propagates here
+}
+
+void methodC() {
+    throw new RuntimeException("Error in C");
+    // Propagates: C → B → A → main → JVM (prints stack trace, exits)
+}
+```
+
+**Propagation rules:**
+- Unchecked exceptions propagate automatically — no `throws` needed
+- Checked exceptions must be declared with `throws` at each level, or caught
+- If no method catches the exception, the JVM's default handler prints the stack trace and terminates the thread
+
+---
+
+## Best Practices
+
+### 1. Catch Specific Exceptions, Not General Ones
+
+```java
+// BAD
+try { riskyCode(); }
+catch (Exception e) { log(e); }     // Catches bugs too!
+
+// GOOD
+try { riskyCode(); }
+catch (IOException e) { handleIO(e); }
+catch (ParseException e) { handleParse(e); }
+```
+
+### 2. Never Swallow Exceptions
+
+```java
+// TERRIBLE — exception disappears silently
+try { riskyCode(); } catch (Exception e) { }
+
+// BAD — generic message, no stack trace
+try { riskyCode(); } catch (Exception e) { System.out.println("error"); }
+
+// GOOD — log with full context
+try { riskyCode(); }
+catch (IOException e) {
+    logger.error("Failed to process file: {}", filePath, e);  // SLF4J format
+    throw new ProcessingException("File processing failed: " + filePath, e);
+}
+```
+
+### 3. Use Exception Chaining — Always Preserve Cause
+
+```java
+catch (SQLException e) {
+    throw new DataAccessException("Query failed for user " + userId, e);
+    // e is preserved — debugger can trace to the SQL error
+}
+```
+
+### 4. Throw Early, Catch Late
+
+```java
+// THROW EARLY — validate at the start, fail fast
+public void processOrder(Order order) {
+    if (order == null) throw new IllegalArgumentException("Order cannot be null");
+    if (order.getItems().isEmpty()) throw new IllegalStateException("Order has no items");
+    // ... process
+}
+
+// CATCH LATE — let exceptions propagate to the right level
+// Don't catch in low-level methods — catch at the service/controller boundary
+@RestController
+public class OrderController {
+    @ExceptionHandler(OrderNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNotFound(OrderNotFoundException e) {
+        return ResponseEntity.status(404).body(new ErrorResponse(e.getErrorCode(), e.getMessage()));
+    }
+}
+```
+
+### 5. Don't Use Exceptions for Flow Control
+
+```java
+// BAD — using exception for normal flow
+try {
+    int value = Integer.parseInt(input);
+} catch (NumberFormatException e) {
+    value = defaultValue;        // Exception as if-else — slow!
+}
+
+// GOOD — check first
+if (input.matches("-?\\d+")) {
+    value = Integer.parseInt(input);
+} else {
+    value = defaultValue;
+}
+```
+
+### 6. Clean Up Resources with try-with-resources
+
+```java
+// Always use try-with-resources for AutoCloseable
+try (Connection conn = dataSource.getConnection();
+     PreparedStatement stmt = conn.prepareStatement(sql);
+     ResultSet rs = stmt.executeQuery()) {
+    // Use resources — auto-closed when block exits
+}
+```
+
+### 7. Document Exceptions in Javadoc
+
+```java
+/**
+ * Transfers money between accounts.
+ *
+ * @param from source account ID
+ * @param to destination account ID
+ * @param amount amount to transfer (must be positive)
+ * @throws InsufficientFundsException if source has insufficient balance
+ * @throws AccountNotFoundException if either account doesn't exist
+ * @throws IllegalArgumentException if amount is negative or zero
+ */
+public void transfer(String from, String to, double amount) { ... }
+```
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Catching and rethrowing without cause**
+```java
+catch (SQLException e) {
+    throw new RuntimeException("DB error");    // BAD — original lost
+    throw new RuntimeException("DB error", e); // GOOD — cause preserved
+}
+```
+
+**2. Logging AND rethrowing (double logging)**
+```java
+catch (IOException e) {
+    logger.error("Error", e);     // Logged here
+    throw e;                       // Also logged by caller — duplicate!
+}
+// Choose one: either log and handle, or rethrow. Not both.
+```
+
+**3. Creating custom exception without constructors for chaining**
+```java
+// BAD — can't chain
+class MyException extends RuntimeException {
+    MyException(String msg) { super(msg); }
+}
+
+// GOOD — always include cause constructor
+class MyException extends RuntimeException {
+    MyException(String msg) { super(msg); }
+    MyException(String msg, Throwable cause) { super(msg, cause); }
+}
+```
+
+**4. Using exceptions for control flow**
+```java
+// BAD — performance anti-pattern
+try {
+    while (true) {
+        array[i++] = compute();
+    }
+} catch (ArrayIndexOutOfBoundsException e) { }  // Using exception to end loop!
+```
+
+**5. Catching Throwable**
+```java
+catch (Throwable t) { }  // Catches Errors too — OutOfMemoryError, StackOverflow
+// Almost never correct — let Errors crash the application
+```
+
+---
+
+## Comparisons
+
+| Practice | Junior | Senior |
+|----------|--------|--------|
+| Catching | `catch (Exception e)` | `catch (SpecificException e)` |
+| Handling | `e.printStackTrace()` | `logger.error("context", e)` |
+| Creating | No custom exceptions | Domain-specific hierarchy |
+| Chaining | Lose original cause | Always preserve with `new Ex(msg, cause)` |
+| Resource cleanup | `finally` blocks | try-with-resources |
+| Checked vs unchecked | "Always checked" | Choose based on recoverability |
+| Flow control | Exceptions as if-else | Check conditions first |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "When should you create a custom exception?"**
+
+> When standard exceptions don't carry enough context for the domain. A `UserNotFoundException` is more meaningful than `RuntimeException("User not found")`. Custom exceptions can carry domain-specific data (user ID, error codes), enable specific catch blocks, and form a hierarchy for a module.
+
+**Q2: "Should custom exceptions be checked or unchecked?"**
+
+> Unchecked (extend RuntimeException) for most cases — especially when the caller can't recover. Checked only when the caller can and should take a specific recovery action. Modern frameworks like Spring use unchecked exclusively, handling exceptions at controller/service boundaries with @ExceptionHandler.
+
+**Q3: "What is 'throw early, catch late'?"**
+
+> Throw early: validate inputs at the start of a method and fail fast with clear messages. Catch late: don't catch exceptions in low-level methods — let them propagate to the appropriate boundary (controller, service layer) where the context for handling exists. Low-level code shouldn't decide how to present errors to users.
+
+**Q4: "How do you structure exceptions in a large application?"**
+
+> Create a base exception for your module (e.g., `OrderException extends RuntimeException`). Add domain-specific subtypes (`OrderNotFoundException`, `PaymentDeclinedException`). Include error codes for API responses. Always provide constructors for message + cause. Handle at the controller/boundary layer with `@ExceptionHandler` or equivalent.
+
+**Q5: "What is the 'suppressed exceptions' mechanism?"**
+
+> In try-with-resources, if both the try block and close() throw, the close() exception is added to the primary exception as a suppressed exception (accessible via `e.getSuppressed()`). This solves the problem in traditional finally blocks where the close() exception replaces and loses the original exception.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="When should you choose a checked exception for your custom exception?"
+  options={[
+    { text: "Always — checked is safer" },
+    { text: "When the caller can meaningfully recover from the failure", correct: true, explanation: "Checked exceptions force callers to handle them. This makes sense when recovery is possible (retry, fallback, user prompt). If the caller can't recover, forcing try/catch just adds boilerplate — use unchecked instead." },
+    { text: "Never — modern Java uses only unchecked" },
+    { text: "When the exception occurs frequently" }
+  ]}
+/>
+
+<Quiz
+  question="What is wrong with: catch (SQLException e) { throw new RuntimeException('DB error'); }"
+  options={[
+    { text: "RuntimeException is too broad" },
+    { text: "The original cause (SQLException) is lost — should be throw new RuntimeException('DB error', e)", correct: true, explanation: "Without passing 'e' as the cause, the original SQL error message and stack trace are lost. Debugging becomes impossible — you know 'DB error' happened but not why. Always chain exceptions." },
+    { text: "You can't throw RuntimeException from a catch" },
+    { text: "Nothing — this is correct" }
+  ]}
+/>
+
+<Quiz
+  question="What does 'throw early, catch late' mean?"
+  options={[
+    { text: "Throw exceptions as soon as you detect a problem, catch them at the appropriate boundary layer", correct: true, explanation: "Throw early: validate inputs immediately, fail fast with clear messages. Catch late: let exceptions propagate up to the layer that has the context to handle them (controller, service boundary). Don't catch and handle in low-level utility methods." },
+    { text: "Always throw exceptions before other code runs" },
+    { text: "Catch exceptions as early as possible" },
+    { text: "Use Thread.sleep between throw and catch" }
+  ]}
+/>
+
+<Quiz
+  question="Why shouldn't you log AND rethrow an exception?"
+  options={[
+    { text: "It's a syntax error" },
+    { text: "It causes double logging — the exception gets logged again when caught upstream", correct: true, explanation: "If you log then rethrow, the caller also logs it → duplicate entries. Either: (1) log and handle (don't rethrow), or (2) rethrow (let the caller log). Choose one. Exception: you can log at DEBUG level and rethrow if you need method-level tracing." },
+    { text: "The rethrown exception loses its stack trace" },
+    { text: "It causes a StackOverflowError" }
+  ]}
+/>
+
+<Quiz
+  question="How should a well-designed custom exception class look?"
+  options={[
+    { text: "Just extend Exception with a message constructor" },
+    { text: "Extend RuntimeException with message constructor, cause constructor, domain-specific fields, and error codes", correct: true, explanation: "A production-ready custom exception needs: (1) Extends the right superclass. (2) Constructor for message only. (3) Constructor for message + cause (chaining). (4) Domain-specific fields (userId, errorCode). (5) Getters for those fields." },
+    { text: "Use a generic exception for everything" },
+    { text: "Only needs a no-arg constructor" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="exceptions"
+  cards={[
+    {
+      front: "When to create a custom exception?",
+      back: "When standard exceptions don't carry enough domain context. Custom exceptions carry specific data (userId, errorCode), enable specific catch blocks, and form a hierarchy. Don't create one for every error — only when it adds value."
+    },
+    {
+      front: "Checked vs unchecked custom exception — how to choose?",
+      back: "Checked: caller CAN and SHOULD recover (retry, fallback). Unchecked: caller can't recover or it's a bug. Modern trend: mostly unchecked. Spring uses unchecked exclusively."
+    },
+    {
+      front: "What is 'throw early, catch late'?",
+      back: "Throw early: validate inputs immediately, fail fast. Catch late: let exceptions propagate to the appropriate boundary (controller/service) that knows how to handle them. Don't catch in low-level code."
+    },
+    {
+      front: "Why always include a cause constructor?",
+      back: "Exception chaining: new CustomException(msg, cause). Without it, when wrapping a lower-level exception, the original stack trace and message are lost. Always have MyException(String msg, Throwable cause)."
+    },
+    {
+      front: "Why not log AND rethrow?",
+      back: "Double logging — the exception gets logged again when caught upstream. Either log and handle (don't rethrow) OR rethrow and let the caller log. Choose one."
+    },
+    {
+      front: "Why not use exceptions for control flow?",
+      back: "Performance: throwing an exception fills a stack trace (expensive). Readability: try/catch is harder to follow than if/else. Check conditions before acting: if (valid) process() instead of try { process() } catch { }."
+    },
+    {
+      front: "How to structure exceptions in a large app?",
+      back: "Base exception (OrderException extends RuntimeException) + specific subtypes (OrderNotFoundException, PaymentDeclinedException). Include error codes. Handle at controller boundary with @ExceptionHandler."
+    },
+    {
+      front: "What are suppressed exceptions?",
+      back: "In try-with-resources, if try and close() both throw, close()'s exception is suppressed (attached to primary via getSuppressed()). Solves the 'lost exception' problem of traditional finally blocks."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Custom exceptions need message + cause constructors** — always chain exceptions with `new CustomException(msg, cause)` to preserve the original stack trace.
+
+2. **Modern Java prefers unchecked exceptions** — use checked only when the caller can meaningfully recover. Spring, Hibernate, and most frameworks use unchecked exclusively.
+
+3. **Throw early, catch late** — validate inputs immediately and fail fast. Let exceptions propagate to the boundary layer that has context to handle them.
+
+4. **Never swallow exceptions, never log + rethrow** — either log and handle, or wrap and rethrow. Swallowing hides bugs. Log + rethrow causes duplicate entries.
+
+5. **Structure domain exceptions as a hierarchy** — base exception for your module, specific subtypes with error codes. Handle at the controller/service boundary with `@ExceptionHandler`.

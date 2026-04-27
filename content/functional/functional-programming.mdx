@@ -1,0 +1,554 @@
+---
+title: "Functional Programming in Java"
+description: "Lambdas, functional interfaces, method references, Optional — the Java 8+ features that changed how we write code"
+topic: "functional"
+order: 1
+difficulty: "intermediate"
+estimatedMinutes: 28
+tags: ["lambda", "functional-interface", "method-reference", "Optional", "Predicate", "Function", "Consumer", "Supplier"]
+---
+
+# Functional Programming in Java
+
+Java 8 was the biggest shift in the language's history. Lambdas, streams, and functional interfaces transformed how we write Java — from imperative to declarative. Interviewers test these features because they reveal whether you've modernized or still write Java like it's 2004. "What is a functional interface?" "What's the difference between `map()` and `flatMap()` on Optional?" "When is `orElse()` vs `orElseGet()` different?" These questions separate developers who use lambdas from those who understand them.
+
+---
+
+## Lambda Expressions
+
+A lambda is a concise way to represent a **single-method interface** implementation:
+
+```java
+// Anonymous class (pre-Java 8)
+Runnable task = new Runnable() {
+    @Override
+    public void run() {
+        System.out.println("Running!");
+    }
+};
+
+// Lambda (Java 8+)
+Runnable task = () -> System.out.println("Running!");
+
+// Lambda with parameters
+Comparator<String> comp = (a, b) -> a.length() - b.length();
+
+// Lambda with block body
+Comparator<String> comp = (a, b) -> {
+    int diff = a.length() - b.length();
+    return diff != 0 ? diff : a.compareTo(b);
+};
+```
+
+### Lambda Syntax Rules
+
+```java
+// No parameters
+() -> System.out.println("hello")
+
+// One parameter (parentheses optional)
+x -> x * 2
+(x) -> x * 2
+
+// Multiple parameters (parentheses required)
+(x, y) -> x + y
+
+// Explicit types (usually unnecessary — compiler infers)
+(String a, String b) -> a.compareTo(b)
+
+// Block body with return
+(a, b) -> {
+    int result = a + b;
+    return result;
+}
+
+// Single expression — return is implicit (no semicolon after expression)
+(a, b) -> a + b
+```
+
+### Effectively Final Variables
+
+Lambdas can capture local variables, but they must be **effectively final**:
+
+```java
+int multiplier = 3;         // Effectively final (never reassigned)
+Function<Integer, Integer> triple = x -> x * multiplier;  // OK
+
+int counter = 0;
+// Runnable r = () -> counter++;  // Compiler error! counter is modified
+
+// Workaround: use AtomicInteger or int[]
+AtomicInteger counter = new AtomicInteger(0);
+Runnable r = () -> counter.incrementAndGet();  // OK — reference is final
+```
+
+---
+
+## Functional Interfaces
+
+A functional interface has **exactly one abstract method** — it's the target type for lambdas:
+
+```java
+@FunctionalInterface
+public interface Transformer<T, R> {
+    R transform(T input);  // Single abstract method
+
+    // These DON'T count:
+    default Transformer<T, R> andThen(Transformer<R, R> after) {
+        return input -> after.transform(this.transform(input));
+    }
+    static <T> Transformer<T, T> identity() {
+        return input -> input;
+    }
+}
+```
+
+### Built-in Functional Interfaces (java.util.function)
+
+<Playground
+  title="Core Functional Interfaces"
+  description="The 4 essential interfaces you'll use daily"
+  code={`import java.util.function.*;
+import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        // Predicate<T>: T → boolean (test something)
+        Predicate<String> isLong = s -> s.length() > 5;
+        System.out.println(isLong.test("Hello"));       // false
+        System.out.println(isLong.test("Hello World"));  // true
+
+        // Predicate composition
+        Predicate<String> startsWithH = s -> s.startsWith("H");
+        Predicate<String> combined = isLong.and(startsWithH);
+        System.out.println(combined.test("Hello World")); // true
+
+        // Function<T, R>: T → R (transform)
+        Function<String, Integer> toLength = String::length;
+        System.out.println(toLength.apply("Hello"));  // 5
+
+        // Function composition
+        Function<String, String> toUpper = String::toUpperCase;
+        Function<String, Integer> upperThenLength = toUpper.andThen(toLength);
+        System.out.println(upperThenLength.apply("hello"));  // 5
+
+        // Consumer<T>: T → void (side effect)
+        Consumer<String> printer = System.out::println;
+        printer.accept("Hello from Consumer");
+
+        // Supplier<T>: () → T (factory/provider)
+        Supplier<List<String>> listFactory = ArrayList::new;
+        List<String> newList = listFactory.get();  // Creates new ArrayList
+        System.out.println("New list size: " + newList.size());  // 0
+    }
+}`}
+/>
+
+### Complete Interface Table
+
+| Interface | Method | Signature | Use Case |
+|-----------|--------|-----------|----------|
+| `Predicate<T>` | `test(T)` | `T → boolean` | Filtering, validation |
+| `Function<T,R>` | `apply(T)` | `T → R` | Transformation, mapping |
+| `Consumer<T>` | `accept(T)` | `T → void` | Side effects (print, save) |
+| `Supplier<T>` | `get()` | `() → T` | Factory, lazy computation |
+| `UnaryOperator<T>` | `apply(T)` | `T → T` | Same-type transformation |
+| `BinaryOperator<T>` | `apply(T,T)` | `(T,T) → T` | Reduction (sum, max) |
+| `BiFunction<T,U,R>` | `apply(T,U)` | `(T,U) → R` | Two-input transformation |
+| `BiPredicate<T,U>` | `test(T,U)` | `(T,U) → boolean` | Two-input testing |
+| `BiConsumer<T,U>` | `accept(T,U)` | `(T,U) → void` | Two-input side effect |
+
+**Primitive variants** avoid autoboxing: `IntPredicate`, `LongFunction<R>`, `DoubleSupplier`, `ToIntFunction<T>`, etc.
+
+---
+
+## Method References
+
+Method references are shorthand for lambdas that just call an existing method:
+
+```java
+// 4 types of method references:
+
+// 1. Static method reference
+Function<String, Integer> parse = Integer::parseInt;
+// Equivalent to: s -> Integer.parseInt(s)
+
+// 2. Instance method of a specific object
+String str = "Hello";
+Supplier<Integer> len = str::length;
+// Equivalent to: () -> str.length()
+
+// 3. Instance method of an arbitrary object of a type
+Function<String, String> upper = String::toUpperCase;
+// Equivalent to: s -> s.toUpperCase()
+// The object the method is called on comes from the function parameter
+
+// 4. Constructor reference
+Supplier<ArrayList<String>> listMaker = ArrayList::new;
+// Equivalent to: () -> new ArrayList<>()
+
+Function<Integer, int[]> arrayMaker = int[]::new;
+// Equivalent to: size -> new int[size]
+```
+
+<Playground
+  title="Method References in Practice"
+  description="All 4 types used in real scenarios"
+  code={`import java.util.*;
+import java.util.stream.*;
+
+public class Main {
+    public static void main(String[] args) {
+        List<String> names = List.of("Alice", "bob", "CHARLIE", "dave");
+
+        // Static method reference
+        List<Integer> lengths = names.stream()
+            .map(String::length)          // Type 3: instance method of arbitrary object
+            .collect(Collectors.toList());
+        System.out.println("Lengths: " + lengths);
+
+        // Instance method of arbitrary object
+        List<String> upper = names.stream()
+            .map(String::toUpperCase)      // Type 3
+            .collect(Collectors.toList());
+        System.out.println("Upper: " + upper);
+
+        // Instance method of specific object
+        names.forEach(System.out::println);  // Type 2: out is a specific PrintStream object
+
+        // Constructor reference
+        List<String> mutable = names.stream()
+            .collect(Collectors.toCollection(ArrayList::new));  // Type 4
+        System.out.println("Mutable: " + mutable);
+
+        // Static method reference
+        List<Integer> parsed = List.of("1", "2", "3").stream()
+            .map(Integer::parseInt)        // Type 1
+            .collect(Collectors.toList());
+        System.out.println("Parsed: " + parsed);
+    }
+}`}
+/>
+
+### When to Use Method References vs Lambdas
+
+| Use Method Reference | Use Lambda |
+|---------------------|-----------|
+| `String::length` | `s -> s.length() + 1` (additional logic) |
+| `System.out::println` | `s -> log.debug("Value: {}", s)` (custom format) |
+| `Integer::parseInt` | `s -> Integer.parseInt(s, 16)` (extra args) |
+| Simple delegation | Any transformation or condition |
+
+**Rule:** If the lambda just delegates to a single method with the same arguments, use a method reference. If there's any additional logic, use a lambda.
+
+---
+
+## Optional Class
+
+`Optional<T>` represents a value that may or may not be present — a **replacement for null**:
+
+<Playground
+  title="Optional — Eliminating NullPointerException"
+  description="The safe way to handle values that might be absent"
+  code={`import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        // Creating Optional
+        Optional<String> present = Optional.of("Hello");        // Must be non-null
+        Optional<String> nullable = Optional.ofNullable(null);  // May be null
+        Optional<String> empty = Optional.empty();               // Always empty
+
+        // Checking presence
+        System.out.println(present.isPresent());   // true
+        System.out.println(empty.isEmpty());        // true (Java 11+)
+
+        // Getting values safely
+        String val1 = present.orElse("default");                // "Hello"
+        String val2 = empty.orElse("default");                  // "default"
+        String val3 = empty.orElseGet(() -> computeDefault());  // Lazy computation
+        // String val4 = empty.orElseThrow();                   // NoSuchElementException
+
+        // Transforming
+        Optional<Integer> length = present.map(String::length);  // Optional[5]
+        System.out.println(length.orElse(0));                    // 5
+
+        // Filtering
+        Optional<String> long_ = present.filter(s -> s.length() > 10);
+        System.out.println(long_.isPresent());                   // false
+
+        // Conditional execution
+        present.ifPresent(System.out::println);                  // Prints "Hello"
+        empty.ifPresent(System.out::println);                    // Does nothing
+
+        // ifPresentOrElse (Java 9+)
+        empty.ifPresentOrElse(
+            System.out::println,
+            () -> System.out.println("No value!")
+        );
+    }
+
+    static String computeDefault() {
+        System.out.println("Computing...");
+        return "computed";
+    }
+}`}
+/>
+
+### `orElse()` vs `orElseGet()` — The Subtle Difference
+
+```java
+// orElse() — default value is ALWAYS evaluated
+Optional.of("Hello").orElse(expensiveComputation());
+// expensiveComputation() runs even though Optional has a value!
+
+// orElseGet() — default value is evaluated ONLY if Optional is empty
+Optional.of("Hello").orElseGet(() -> expensiveComputation());
+// expensiveComputation() does NOT run — Optional has a value
+
+// Rule: use orElseGet() when the default is expensive to compute
+```
+
+### `map()` vs `flatMap()`
+
+```java
+// map() — transform the value, wraps result in Optional
+Optional<String> name = Optional.of("Alice");
+Optional<Integer> length = name.map(String::length);    // Optional[5]
+
+// flatMap() — transform to Optional, avoids double wrapping
+Optional<Optional<String>> nested = name.map(n -> findNickname(n));  // Optional[Optional["Ali"]]
+Optional<String> flat = name.flatMap(n -> findNickname(n));          // Optional["Ali"]
+
+// Use flatMap when the transformation itself returns Optional
+Optional<String> findNickname(String name) {
+    return name.length() > 3 ? Optional.of(name.substring(0, 3)) : Optional.empty();
+}
+```
+
+### Optional Best Practices
+
+```java
+// DO — use as method return type
+public Optional<User> findUserById(String id) {
+    User user = database.query(id);
+    return Optional.ofNullable(user);
+}
+
+// DON'T — use as method parameter
+// public void process(Optional<String> name) { }  // Ugly API
+public void process(String name) { }               // Caller decides what to pass
+
+// DON'T — use as field
+// private Optional<String> name;  // Unnecessary overhead
+private String name;  // Use null for absence
+
+// DON'T — use Optional.get() without checking
+// optional.get();  // NoSuchElementException if empty!
+optional.orElseThrow();  // Same exception but explicitly signals risk
+
+// DO — chain operations
+String result = findUser(id)
+    .map(User::getAddress)
+    .map(Address::getCity)
+    .orElse("Unknown");
+```
+
+<Callout type="tip" title="Interview Tip">
+"When should you use Optional?" — As a **return type** for methods that might not have a result. Never as a method parameter (forces callers to wrap), never as a field (adds overhead), never in collections (use an empty collection instead). The goal is to make "absence" explicit in the API, not to replace all nulls.
+</Callout>
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. `orElse()` always evaluates its argument**
+```java
+Optional.of("value").orElse(expensiveMethod());  // expensiveMethod runs!
+Optional.of("value").orElseGet(() -> expensiveMethod());  // Does NOT run
+```
+
+**2. Using `Optional.get()` without checking**
+```java
+Optional<String> opt = Optional.empty();
+opt.get();  // NoSuchElementException! Use orElse, orElseGet, or orElseThrow
+```
+
+**3. Using Optional as a field**
+```java
+class User {
+    Optional<String> name;  // BAD — Optional is not Serializable, adds overhead
+    String name;             // GOOD — use null for absence
+}
+```
+
+**4. Lambda captures mutable state**
+```java
+int count = 0;
+list.forEach(item -> count++);  // Compiler error! count isn't effectively final
+// Fix: use AtomicInteger
+```
+
+**5. Confusing types 3 and 2 method references**
+```java
+// Type 3: method of arbitrary object (first arg is the object)
+Function<String, Integer> f = String::length;  // s -> s.length()
+
+// Type 2: method of specific object
+PrintStream out = System.out;
+Consumer<String> c = out::println;  // s -> out.println(s)
+```
+
+---
+
+## Comparisons
+
+| Feature | Lambda | Anonymous Class |
+|---------|--------|----------------|
+| Syntax | Concise | Verbose |
+| `this` | Enclosing class | Anonymous class itself |
+| Target | Functional interfaces only | Any interface or class |
+| Fields | None | Can have own fields |
+| Performance | invokedynamic (faster) | Class file generated |
+| Multiple methods | No | Yes |
+
+| Optional Method | Evaluates Default? | Returns |
+|-----------------|-------------------|---------|
+| `orElse(T)` | Always | T |
+| `orElseGet(Supplier<T>)` | Only if empty | T |
+| `orElseThrow()` | Only if empty | T or throws |
+| `orElseThrow(Supplier)` | Only if empty | T or throws custom |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What is a functional interface?"**
+
+> An interface with exactly one abstract method. It can have any number of default, static, and private methods. The `@FunctionalInterface` annotation enforces this at compile time. Functional interfaces are the target types for lambda expressions — `Runnable`, `Comparator`, `Predicate`, `Function` are all functional interfaces.
+
+**Q2: "What are the 4 types of method references?"**
+
+> (1) Static method: `Integer::parseInt`. (2) Instance method of a specific object: `System.out::println`. (3) Instance method of an arbitrary object: `String::toUpperCase` — the first function argument becomes the object. (4) Constructor: `ArrayList::new`. Use method references when the lambda simply delegates to a single method.
+
+**Q3: "When should you use Optional?"**
+
+> As a return type for methods that might not have a result — it makes absence explicit. Never as a parameter (forces callers to wrap), never as a field (not Serializable, overhead), never in collections (use empty collection). Chain with `map()`, `flatMap()`, `filter()` for clean null-safe code.
+
+**Q4: "What's the difference between `orElse()` and `orElseGet()`?"**
+
+> `orElse(value)` always evaluates the default, even when the Optional has a value. `orElseGet(supplier)` evaluates the supplier only when empty. Use `orElseGet()` when the default is expensive to compute — database call, network request, complex calculation.
+
+**Q5: "Why do lambdas require effectively final variables?"**
+
+> Lambdas capture a copy of the variable's value, not the variable itself. If the variable could change after capture, the lambda's copy would be stale — the lambda wouldn't see the update. Java prevents this confusion at compile time. For mutable state, use AtomicInteger or an array wrapper.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What is the output? Optional.of('Hello').orElse(expensiveMethod()) when expensiveMethod prints 'Computing'?"
+  options={[
+    { text: "'Hello' — expensiveMethod is not called" },
+    { text: "'Hello' — but expensiveMethod IS called and 'Computing' is printed", correct: true, explanation: "orElse() always evaluates its argument, even when the Optional has a value. The default value is computed but discarded. Use orElseGet(() -> expensiveMethod()) to avoid unnecessary computation." },
+    { text: "Returns the result of expensiveMethod" },
+    { text: "Throws NoSuchElementException" }
+  ]}
+/>
+
+<Quiz
+  question="Which is NOT a valid functional interface?"
+  options={[
+    { text: "An interface with 1 abstract method and 3 default methods" },
+    { text: "An interface with 2 abstract methods", correct: true, explanation: "A functional interface must have exactly ONE abstract method. Default, static, and private methods don't count. An interface with 2 abstract methods is not functional and can't be used as a lambda target." },
+    { text: "Runnable (has only run())" },
+    { text: "Comparator (has compare() plus many defaults)" }
+  ]}
+/>
+
+<Quiz
+  question="What type of method reference is String::toUpperCase?"
+  options={[
+    { text: "Static method reference" },
+    { text: "Instance method of an arbitrary object of a type", correct: true, explanation: "String::toUpperCase is type 3 — instance method of an arbitrary object. In s -> s.toUpperCase(), the object (s) comes from the function parameter. The first arg becomes 'this'. Compare with out::println (type 2) where 'out' is a specific object." },
+    { text: "Instance method of a specific object" },
+    { text: "Constructor reference" }
+  ]}
+/>
+
+<Quiz
+  question="What does Optional.flatMap() do differently from map()?"
+  options={[
+    { text: "It flattens nested arrays" },
+    { text: "It avoids double wrapping — when the transformation returns Optional, flatMap unwraps it", correct: true, explanation: "map() wraps the result in Optional: Optional<Optional<T>>. flatMap() expects the function to return Optional<T> directly, avoiding nesting. Use flatMap when your transformation itself returns Optional." },
+    { text: "It filters null values" },
+    { text: "It's the same as map()" }
+  ]}
+/>
+
+<Quiz
+  question="When should you use Optional as a field in a class?"
+  options={[
+    { text: "Always — it's safer than null" },
+    { text: "For database nullable columns" },
+    { text: "Almost never — Optional is not Serializable and adds overhead", correct: true, explanation: "Optional is designed as a return type, not a field type. It's not Serializable, adds object overhead, and makes frameworks (JPA, Jackson) harder to configure. Use null for absent fields and Optional for method return types." },
+    { text: "Only for primitive types" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="functional"
+  cards={[
+    {
+      front: "What is a functional interface?",
+      back: "Interface with exactly ONE abstract method. Can have default/static/private methods. @FunctionalInterface enforces at compile time. Target type for lambdas. Examples: Predicate, Function, Consumer, Supplier, Runnable, Comparator."
+    },
+    {
+      front: "4 types of method references?",
+      back: "1. Static: Integer::parseInt. 2. Instance of specific object: out::println. 3. Instance of arbitrary object: String::toUpperCase (first arg = this). 4. Constructor: ArrayList::new."
+    },
+    {
+      front: "orElse() vs orElseGet()?",
+      back: "orElse(value): ALWAYS evaluates the default. orElseGet(supplier): evaluates ONLY if empty. Use orElseGet for expensive defaults (DB calls, computation). orElse is fine for simple constants."
+    },
+    {
+      front: "When to use Optional?",
+      back: "Return type for methods that might have no result. Never as parameter (ugly API), field (not Serializable), or in collections (use empty collection). Chain with map/flatMap/filter for null-safe code."
+    },
+    {
+      front: "Why do lambdas need effectively final variables?",
+      back: "Lambdas capture a COPY of the value. If the variable changed after capture, the copy would be stale. Java prevents this at compile time. Use AtomicInteger for mutable counters."
+    },
+    {
+      front: "map() vs flatMap() on Optional?",
+      back: "map(): wraps result in Optional → can create Optional<Optional<T>>. flatMap(): expects function to return Optional<T> directly → no double wrapping. Use flatMap when transformation returns Optional."
+    },
+    {
+      front: "Predicate, Function, Consumer, Supplier — what do they do?",
+      back: "Predicate: T→boolean (filter). Function: T→R (transform). Consumer: T→void (side effect). Supplier: ()→T (factory). These are the 4 pillars of java.util.function."
+    },
+    {
+      front: "Lambda vs method reference — when which?",
+      back: "Method reference: when lambda just delegates to one method with same args (String::length). Lambda: when there's additional logic (s -> s.length() + 1) or extra arguments."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Functional interface = exactly one abstract method** — the target for lambdas. `@FunctionalInterface` validates at compile time. Default/static/private methods don't count.
+
+2. **4 method reference types: static, instance-of-specific, instance-of-arbitrary, constructor** — use when the lambda simply delegates. Instance-of-arbitrary (`String::toUpperCase`) uses the first argument as `this`.
+
+3. **`orElse()` always evaluates, `orElseGet()` is lazy** — use `orElseGet()` when the default involves computation. This is the most common Optional mistake in production.
+
+4. **Optional is for return types only** — never parameters, fields, or collections. Chain with `map()`, `flatMap()`, `filter()` for null-safe pipelines.
+
+5. **Lambdas capture a copy of effectively final variables** — the variable can't be reassigned after capture. Use `AtomicInteger` or `int[]` for mutable state in lambdas.

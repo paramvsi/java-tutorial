@@ -1,0 +1,523 @@
+---
+title: "Collection Hierarchy & List Interface"
+description: "Collection/Iterable/Iterator interfaces, ArrayList vs LinkedList vs Vector, CopyOnWriteArrayList, list operations, sorting, and searching — the data structures that run every Java application"
+topic: "collections"
+order: 1
+difficulty: "intermediate"
+estimatedMinutes: 28
+tags: ["Collection", "Iterable", "Iterator", "ArrayList", "LinkedList", "Vector", "CopyOnWriteArrayList", "List"]
+---
+
+# Collection Hierarchy & List Interface
+
+Collections are the **#1 most tested topic** in Java interviews after String. Every real application uses Lists, Sets, and Maps. Interviewers test them because the choice between ArrayList and LinkedList reveals whether you understand time complexity, memory layout, and cache performance. "When would you use LinkedList over ArrayList?" is a trick question — the answer is almost never, and knowing why shows real-world understanding.
+
+---
+
+## The Collection Hierarchy
+
+```
+                        Iterable<E>
+                            │
+                        Collection<E>
+                       ╱      │       ╲
+                 List<E>   Set<E>   Queue<E>
+                 ╱  │  ╲     │  ╲      │   ╲
+          ArrayList  │  Vector  HashSet │  PriorityQueue
+          LinkedList │         TreeSet  │  ArrayDeque
+                     │      LinkedHashSet  │
+              CopyOnWrite              Deque<E>
+              ArrayList              ╱        ╲
+                                ArrayDeque  LinkedList
+
+                        Map<K,V>  (NOT a Collection!)
+                       ╱    │    ╲
+                HashMap  TreeMap  LinkedHashMap
+                  │
+           ConcurrentHashMap
+```
+
+**Key interfaces:**
+
+| Interface | Purpose | Key Methods |
+|-----------|---------|------------|
+| `Iterable<E>` | Enables for-each loop | `iterator()` |
+| `Collection<E>` | Root of the collection hierarchy | `add()`, `remove()`, `contains()`, `size()`, `isEmpty()` |
+| `List<E>` | Ordered, allows duplicates, indexed access | `get(i)`, `set(i, e)`, `indexOf()`, `subList()` |
+| `Set<E>` | No duplicates | Same as Collection (enforces uniqueness) |
+| `Queue<E>` | FIFO ordering | `offer()`, `poll()`, `peek()` |
+| `Map<K,V>` | Key-value pairs (NOT a Collection) | `put()`, `get()`, `containsKey()`, `keySet()`, `values()` |
+
+---
+
+## Iterator and Iterable
+
+### Iterable — Enables for-each
+
+Any class implementing `Iterable<E>` can be used in a for-each loop:
+
+```java
+public class NumberRange implements Iterable<Integer> {
+    private final int start, end;
+
+    public NumberRange(int start, int end) {
+        this.start = start;
+        this.end = end;
+    }
+
+    @Override
+    public Iterator<Integer> iterator() {
+        return new Iterator<>() {
+            int current = start;
+            public boolean hasNext() { return current <= end; }
+            public Integer next() { return current++; }
+        };
+    }
+}
+
+// Now works with for-each
+for (int n : new NumberRange(1, 5)) {
+    System.out.println(n);  // 1, 2, 3, 4, 5
+}
+```
+
+### Iterator — Safe Element Removal
+
+```java
+List<String> list = new ArrayList<>(List.of("a", "b", "c", "d"));
+
+// BAD — ConcurrentModificationException
+for (String s : list) {
+    if (s.equals("b")) list.remove(s);  // CRASH!
+}
+
+// GOOD — Iterator.remove() is the only safe way during iteration
+Iterator<String> it = list.iterator();
+while (it.hasNext()) {
+    String s = it.next();
+    if (s.equals("b")) it.remove();    // Safe
+}
+
+// BEST — removeIf (Java 8+)
+list.removeIf(s -> s.equals("b"));
+```
+
+### ListIterator — Bidirectional
+
+```java
+ListIterator<String> lit = list.listIterator();
+while (lit.hasNext()) {
+    String s = lit.next();
+    lit.set(s.toUpperCase());   // Replace current element
+}
+while (lit.hasPrevious()) {
+    System.out.println(lit.previous());  // Iterate backwards
+}
+```
+
+### Spliterator (Java 8+)
+
+`Spliterator` enables **parallel** traversal — it can split itself for concurrent processing. Used internally by parallel streams.
+
+```java
+Spliterator<String> spliterator = list.spliterator();
+// Used by: list.parallelStream() → internally uses spliterator.trySplit()
+```
+
+---
+
+## ArrayList
+
+The **default choice** for List — backed by a resizable array:
+
+```
+ArrayList<String> internals:
+┌─────────────────────────────────────────────────┐
+│  Object[] elementData                            │
+│  ┌───┬───┬───┬───┬───┬───┬───┬───┬───┬───┐     │
+│  │ A │ B │ C │ D │ E │   │   │   │   │   │     │
+│  └───┴───┴───┴───┴───┴───┴───┴───┴───┴───┘     │
+│  size = 5            capacity = 10               │
+│                                                  │
+│  get(2) → O(1): direct array access              │
+│  add("F") → O(1) amortized: append to end        │
+│  add(0, "X") → O(n): shift all elements right    │
+│  remove(2) → O(n): shift elements left           │
+└──────────────────────────────────────────────────┘
+```
+
+**Time complexity:**
+
+| Operation | Time | Why |
+|-----------|------|-----|
+| `get(index)` | O(1) | Direct array access |
+| `add(element)` | O(1) amortized | Append to end (occasional resize) |
+| `add(index, element)` | O(n) | Shift elements right |
+| `remove(index)` | O(n) | Shift elements left |
+| `contains(element)` | O(n) | Linear search |
+| `size()` | O(1) | Stored as field |
+
+**Resizing:** When the internal array is full, ArrayList creates a new array with **1.5x capacity** and copies elements. This is why `add()` is "amortized O(1)" — usually O(1), but occasionally O(n) for the copy.
+
+<Playground
+  title="ArrayList Operations"
+  description="The most commonly used List implementation"
+  code={`import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        // Creation
+        List<String> list = new ArrayList<>();
+        List<String> preset = new ArrayList<>(List.of("A", "B", "C"));
+        List<String> sized = new ArrayList<>(100);  // Initial capacity, not size
+
+        // Add
+        list.add("Alice");
+        list.add("Bob");
+        list.add(1, "Charlie");    // Insert at index 1
+
+        // Access
+        System.out.println(list.get(0));         // Alice
+        System.out.println(list.indexOf("Bob")); // 2
+        System.out.println(list.contains("Bob")); // true
+
+        // Modify
+        list.set(0, "Alicia");     // Replace at index 0
+
+        // Remove
+        list.remove("Bob");        // Remove by object
+        list.remove(0);            // Remove by index
+
+        // Iterate
+        for (String s : list) System.out.println(s);
+
+        // Sort
+        list.sort(Comparator.naturalOrder());
+
+        // Sublist (view, not copy!)
+        List<String> sub = list.subList(0, 1);
+
+        System.out.println(list);
+    }
+}`}
+/>
+
+<Callout type="warning" title="Capacity vs Size">
+`new ArrayList<>(100)` creates a list with **capacity** 100 but **size** 0. It preallocates the internal array but doesn't add elements. `list.get(0)` would throw `IndexOutOfBoundsException`. Use this to avoid resizing when you know the approximate size upfront.
+</Callout>
+
+---
+
+## LinkedList
+
+Doubly-linked list — each element is a node with `prev` and `next` pointers:
+
+```
+LinkedList<String> internals:
+┌──────────────────────────────────────────────────────────┐
+│  first                                          last      │
+│    ↓                                              ↓       │
+│  ┌─────┐    ┌─────┐    ┌─────┐    ┌─────┐    ┌─────┐   │
+│  │  A  │───▶│  B  │───▶│  C  │───▶│  D  │───▶│  E  │   │
+│  │     │◀───│     │◀───│     │◀───│     │◀───│     │   │
+│  └─────┘    └─────┘    └─────┘    └─────┘    └─────┘   │
+│                                                          │
+│  get(2) → O(n): must traverse from first or last         │
+│  addFirst("X") → O(1): just update pointers              │
+│  removeLast() → O(1): just update pointers               │
+└──────────────────────────────────────────────────────────┘
+```
+
+**Time complexity:**
+
+| Operation | Time | Why |
+|-----------|------|-----|
+| `get(index)` | O(n) | Must traverse nodes |
+| `add(element)` (end) | O(1) | Update last pointer |
+| `addFirst(element)` | O(1) | Update first pointer |
+| `add(index, element)` | O(n) | Traverse + pointer update |
+| `removeFirst()` / `removeLast()` | O(1) | Pointer update |
+| `contains(element)` | O(n) | Linear search |
+
+---
+
+## ArrayList vs LinkedList — The Real Answer
+
+| Feature | ArrayList | LinkedList |
+|---------|-----------|------------|
+| Random access `get(i)` | O(1) | O(n) |
+| Add at end | O(1) amortized | O(1) |
+| Add at beginning | O(n) — shift all | O(1) — pointer update |
+| Insert in middle | O(n) — shift | O(n) — traverse + O(1) insert |
+| Memory per element | ~4 bytes (reference) | ~24 bytes (node object + 2 pointers) |
+| Cache performance | Excellent (contiguous) | Poor (scattered in heap) |
+| Implements | List | List, Deque, Queue |
+
+<Callout type="tip" title="Interview Tip">
+"When would you use LinkedList over ArrayList?" — **Almost never.** ArrayList's cache-friendly contiguous memory layout makes it faster for nearly every use case, even insertions in the middle (shifting a contiguous array is CPU-cache-friendly). LinkedList wins only for frequent add/remove at both ends (use ArrayDeque instead) or when you're iterating and removing via Iterator (but `removeIf()` on ArrayList is often faster). In practice, ArrayList is the correct default in 99% of cases.
+</Callout>
+
+---
+
+## Vector and Stack (Legacy)
+
+`Vector` is a synchronized version of `ArrayList` — **legacy, don't use:**
+
+```java
+// Legacy — don't use in new code
+Vector<String> vector = new Vector<>();    // Synchronized, slow
+Stack<String> stack = new Stack<>();       // Extends Vector, also legacy
+
+// Modern replacements
+List<String> list = new ArrayList<>();                            // Not synchronized
+List<String> syncList = Collections.synchronizedList(new ArrayList<>());  // Synchronized wrapper
+Deque<String> dequeStack = new ArrayDeque<>();                   // Use as stack
+```
+
+| Legacy | Modern Replacement | Why |
+|--------|-------------------|-----|
+| `Vector` | `ArrayList` + `Collections.synchronizedList()` | Vector synchronizes every method — too slow |
+| `Stack` | `ArrayDeque` | Stack extends Vector (inherits its problems). ArrayDeque is faster |
+
+---
+
+## CopyOnWriteArrayList
+
+A **thread-safe** List that creates a new copy of the internal array on every write:
+
+```java
+import java.util.concurrent.CopyOnWriteArrayList;
+
+CopyOnWriteArrayList<String> cowList = new CopyOnWriteArrayList<>();
+cowList.add("A");
+cowList.add("B");
+
+// Safe to iterate while another thread modifies — iterates over a snapshot
+for (String s : cowList) {
+    cowList.add("C");  // No ConcurrentModificationException!
+    // But this "C" won't appear in THIS iteration — it's iterating over the old copy
+}
+```
+
+**When to use:** Read-heavy, write-rare scenarios — event listener lists, configuration caches.
+**When NOT to use:** Write-heavy scenarios — every `add()` copies the entire array.
+
+---
+
+## List Operations Cheat Sheet
+
+```java
+// Factory methods (Java 9+) — create immutable lists
+List<String> immutable = List.of("A", "B", "C");        // Immutable
+List<String> copy = List.copyOf(existingList);           // Immutable copy
+
+// Mutable list from factory
+List<String> mutable = new ArrayList<>(List.of("A", "B", "C"));
+
+// Sorting
+list.sort(Comparator.naturalOrder());                    // In-place
+list.sort(Comparator.reverseOrder());
+list.sort(Comparator.comparing(String::length));
+
+// Searching
+Collections.binarySearch(sortedList, "key");             // Must be sorted
+
+// Bulk operations
+list.addAll(otherList);
+list.removeAll(otherList);
+list.retainAll(otherList);                               // Keep only common elements
+
+// Converting
+String[] array = list.toArray(new String[0]);
+List<String> fromArray = Arrays.asList(array);           // Fixed-size view!
+List<String> fromArray2 = new ArrayList<>(Arrays.asList(array));  // Mutable
+
+// Unmodifiable view
+List<String> readOnly = Collections.unmodifiableList(list);
+```
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. ConcurrentModificationException during for-each**
+```java
+for (String s : list) {
+    if (s.equals("x")) list.remove(s);  // CRASH!
+}
+// Fix: use Iterator.remove() or list.removeIf()
+```
+
+**2. Arrays.asList() returns a fixed-size list**
+```java
+List<String> list = Arrays.asList("a", "b", "c");
+list.add("d");   // UnsupportedOperationException!
+list.set(0, "x"); // OK — modification allowed, just not structural changes
+```
+
+**3. List.of() returns an immutable list**
+```java
+List<String> list = List.of("a", "b", "c");
+list.add("d");   // UnsupportedOperationException!
+list.set(0, "x"); // UnsupportedOperationException!  (stricter than asList)
+```
+
+**4. subList() is a view, not a copy**
+```java
+List<String> sub = list.subList(1, 3);
+sub.set(0, "modified");
+// list is also modified — subList is backed by the original list
+```
+
+**5. remove(int) vs remove(Object) ambiguity with Integer lists**
+```java
+List<Integer> list = new ArrayList<>(List.of(1, 2, 3));
+list.remove(1);              // Removes index 1 (value 2), NOT the value 1!
+list.remove(Integer.valueOf(1));  // Removes the value 1
+```
+
+---
+
+## Comparisons
+
+| List | Thread-Safe | Null Elements | Best For |
+|------|------------|---------------|----------|
+| `ArrayList` | No | Yes | General purpose (default choice) |
+| `LinkedList` | No | Yes | Queue/Deque operations |
+| `Vector` | Yes (synchronized) | Yes | Legacy — don't use |
+| `CopyOnWriteArrayList` | Yes (copy-on-write) | Yes | Read-heavy concurrent access |
+| `List.of()` | Yes (immutable) | No | Immutable constants |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "When would you use LinkedList over ArrayList?"**
+
+> Almost never. ArrayList's contiguous memory layout gives it superior cache performance for nearly all operations. Even insertions — shifting a contiguous array is CPU-cache friendly, while LinkedList must traverse scattered heap nodes. LinkedList wins only for deque operations (addFirst/removeLast), but ArrayDeque is faster for those too. In practice, ArrayList is the correct default.
+
+**Q2: "What is the time complexity of ArrayList.add()?"**
+
+> O(1) amortized. Usually it just appends to the end of the internal array. But when the array is full, it creates a new array with 1.5x capacity and copies all elements — that single add is O(n). Over n operations, the total cost averages out to O(1) per add. This is called amortized analysis.
+
+**Q3: "How does CopyOnWriteArrayList work?"**
+
+> Every write operation (add, set, remove) creates a complete copy of the internal array. Reads see a snapshot — they iterate over the array that existed when the iterator was created. This means reads are always safe (no ConcurrentModificationException) and never block. But writes are expensive — O(n) for every mutation. Best for read-heavy, write-rare scenarios like event listener lists.
+
+**Q4: "What's the difference between List.of() and Arrays.asList()?"**
+
+> Both return lists you can't add to, but `List.of()` is fully immutable — you can't even `set()`. `Arrays.asList()` returns a fixed-size view backed by the array — you can `set()` elements (which modifies the backing array) but can't change the size. `List.of()` also doesn't allow null elements.
+
+**Q5: "What is a Spliterator?"**
+
+> A Spliterator (Java 8) enables parallel traversal. It can `trySplit()` itself into two Spliterators for concurrent processing — this is how parallel streams work internally. It also estimates size and reports characteristics (ORDERED, DISTINCT, SORTED, etc.) that the Stream pipeline uses for optimization.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What is the time complexity of ArrayList.get(index)?"
+  options={[
+    { text: "O(n)" },
+    { text: "O(1)", correct: true, explanation: "ArrayList is backed by an array. Array access by index is O(1) — direct memory offset calculation. This is ArrayList's main advantage over LinkedList, which requires O(n) traversal." },
+    { text: "O(log n)" },
+    { text: "O(n²)" }
+  ]}
+/>
+
+<Quiz
+  question="What happens? List<Integer> list = new ArrayList<>(List.of(10,20,30)); list.remove(1);"
+  options={[
+    { text: "Removes the element with value 1" },
+    { text: "Removes the element at index 1 (value 20)", correct: true, explanation: "remove(int) removes by INDEX. remove(Object) removes by value. Since 1 is an int literal, it calls remove(int index), removing the element at index 1 (which is 20). To remove the value 1, use remove(Integer.valueOf(1))." },
+    { text: "Compiler error — ambiguous" },
+    { text: "Removes the first element" }
+  ]}
+/>
+
+<Quiz
+  question="Which List implementation should you almost always use?"
+  options={[
+    { text: "LinkedList" },
+    { text: "ArrayList", correct: true, explanation: "ArrayList is the default choice. Its contiguous memory layout gives excellent cache performance. Even for insertions in the middle, shifting a contiguous array is faster than LinkedList's pointer traversal due to CPU cache effects. LinkedList has higher memory overhead (node objects) and poor cache locality." },
+    { text: "Vector" },
+    { text: "Stack" }
+  ]}
+/>
+
+<Quiz
+  question="What does CopyOnWriteArrayList do on add()?"
+  options={[
+    { text: "Adds to the existing array" },
+    { text: "Creates a complete copy of the internal array with the new element", correct: true, explanation: "Every write creates a new array copy. This makes writes O(n) but ensures reads (iterations) never see concurrent modifications — they work on the snapshot that existed when the iterator was created. Best for read-heavy, write-rare scenarios." },
+    { text: "Locks the entire list" },
+    { text: "Adds to a separate write buffer" }
+  ]}
+/>
+
+<Quiz
+  question="Can you modify a list returned by List.of()?"
+  options={[
+    { text: "Yes — it's a regular list" },
+    { text: "You can set() but not add()" },
+    { text: "No — it's fully immutable, no set(), add(), or remove()", correct: true, explanation: "List.of() returns a fully immutable list. set(), add(), remove() all throw UnsupportedOperationException. It also doesn't allow null elements. Use new ArrayList<>(List.of(...)) if you need a mutable copy." },
+    { text: "Only if you cast it to ArrayList" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="collections"
+  cards={[
+    {
+      front: "ArrayList vs LinkedList — which is better for random access?",
+      back: "ArrayList: O(1) direct array access. LinkedList: O(n) must traverse nodes. ArrayList is also better for iteration due to cache-friendly contiguous memory."
+    },
+    {
+      front: "What is ArrayList's internal resize strategy?",
+      back: "When full, creates a new array with 1.5x capacity and copies all elements. This is why add() is O(1) AMORTIZED — usually O(1), occasionally O(n) for the copy."
+    },
+    {
+      front: "Why is LinkedList rarely the right choice?",
+      back: "Poor cache locality (nodes scattered in heap), high memory overhead (~24 bytes/element vs ~4 for ArrayList), and O(n) random access. ArrayDeque is better for deque operations. ArrayList is better for almost everything else."
+    },
+    {
+      front: "CopyOnWriteArrayList — when to use?",
+      back: "Read-heavy, write-rare scenarios (event listeners, config caches). Every write copies the entire array (expensive). Reads iterate over snapshots — no ConcurrentModificationException, no locks."
+    },
+    {
+      front: "List.of() vs Arrays.asList()?",
+      back: "List.of(): fully immutable (no set/add/remove), no nulls. Arrays.asList(): fixed-size (no add/remove), BUT set() works (modifies backing array), nulls allowed."
+    },
+    {
+      front: "How to safely remove during iteration?",
+      back: "Use Iterator.remove(), or list.removeIf(predicate). For-each loop + list.remove() throws ConcurrentModificationException."
+    },
+    {
+      front: "remove(int) vs remove(Object) for List<Integer>?",
+      back: "remove(1) removes INDEX 1 (not value 1). remove(Integer.valueOf(1)) removes value 1. Autoboxing doesn't help — int parameter matches remove(int index) first."
+    },
+    {
+      front: "What is a Spliterator?",
+      back: "Java 8 interface for parallel traversal. Can trySplit() into two for concurrent processing. Used internally by parallel streams. Reports characteristics (ORDERED, DISTINCT, SORTED, SIZED)."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **ArrayList is the default choice for List** — O(1) random access, cache-friendly contiguous memory, and adequate for most insert/remove patterns. LinkedList is almost never better.
+
+2. **Iterator.remove() is the only safe way to remove during iteration** — for-each + list.remove() throws ConcurrentModificationException. Or use `list.removeIf()` (Java 8+).
+
+3. **List.of() is immutable, Arrays.asList() is fixed-size** — List.of() blocks all modifications. Arrays.asList() allows set() but not add/remove. Both throw on unsupported operations.
+
+4. **CopyOnWriteArrayList copies on every write** — perfect for read-heavy concurrent access (listener lists), terrible for write-heavy workloads.
+
+5. **remove(int) vs remove(Object) is a trap with Integer lists** — `remove(1)` removes index 1, not value 1. Use `remove(Integer.valueOf(1))` for value removal.

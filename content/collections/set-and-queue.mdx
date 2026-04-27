@@ -1,0 +1,481 @@
+---
+title: "Set & Queue Interfaces"
+description: "HashSet vs TreeSet vs LinkedHashSet, PriorityQueue, ArrayDeque, BlockingQueue, and Deque — choosing the right no-duplicate and ordering data structure"
+topic: "collections"
+order: 2
+difficulty: "intermediate"
+estimatedMinutes: 25
+tags: ["HashSet", "TreeSet", "LinkedHashSet", "PriorityQueue", "ArrayDeque", "Deque", "BlockingQueue", "Set", "Queue"]
+---
+
+# Set & Queue Interfaces
+
+Sets guarantee uniqueness; Queues guarantee ordering. Interviewers test these because choosing the wrong implementation causes subtle bugs: "Why did my TreeSet lose elements?" (broken `compareTo`). "Why is my PriorityQueue not sorted when I iterate?" (it's only sorted on `poll()`). Understanding when to use `HashSet` vs `TreeSet` vs `LinkedHashSet`, and `ArrayDeque` vs `PriorityQueue` vs `LinkedBlockingQueue`, separates developers who pick data structures by name from those who pick by guarantees.
+
+---
+
+## Set Interface — No Duplicates
+
+A Set is a Collection that **cannot contain duplicate elements**. Duplicates are determined by `equals()` (and `hashCode()` for hash-based sets):
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                    Set<E>                                │
+│           ╱           │           ╲                      │
+│     HashSet     LinkedHashSet    SortedSet               │
+│        │               │            │                    │
+│   (unordered)    (insertion order) NavigableSet          │
+│                                      │                   │
+│                                   TreeSet                │
+│                                  (sorted)                │
+└─────────────────────────────────────────────────────────┘
+```
+
+### HashSet
+
+The **default Set** — backed by a HashMap internally:
+
+```java
+Set<String> set = new HashSet<>();
+set.add("B");
+set.add("A");
+set.add("C");
+set.add("A");     // Duplicate — ignored, returns false
+System.out.println(set);        // [A, B, C] — NO guaranteed order
+System.out.println(set.size()); // 3
+```
+
+| Operation | Time | Why |
+|-----------|------|-----|
+| `add(e)` | O(1) | Hash-based bucket lookup |
+| `remove(e)` | O(1) | Hash-based |
+| `contains(e)` | O(1) | Hash-based |
+| `size()` | O(1) | Stored field |
+
+**How it works:** Internally, `HashSet` is a `HashMap<E, Object>` where every value is the same dummy object `PRESENT`. `add(e)` is really `map.put(e, PRESENT)`.
+
+**Requires:** Correct `equals()` and `hashCode()` implementations. Objects with equal `equals()` but different `hashCode()` will appear as duplicates!
+
+### LinkedHashSet
+
+Same performance as HashSet, but **maintains insertion order**:
+
+```java
+Set<String> linked = new LinkedHashSet<>();
+linked.add("B");
+linked.add("A");
+linked.add("C");
+System.out.println(linked);  // [B, A, C] — insertion order preserved
+```
+
+**Use when:** You need Set uniqueness but also care about iteration order.
+
+### TreeSet
+
+Sorted Set — elements are kept in **natural order** (or custom Comparator):
+
+```java
+Set<String> tree = new TreeSet<>();
+tree.add("B");
+tree.add("A");
+tree.add("C");
+System.out.println(tree);  // [A, B, C] — always sorted
+
+// With custom comparator
+Set<String> byLength = new TreeSet<>(Comparator.comparingInt(String::length));
+byLength.add("BB");
+byLength.add("A");
+byLength.add("CCC");
+System.out.println(byLength);  // [A, BB, CCC]
+```
+
+| Operation | Time | Why |
+|-----------|------|-----|
+| `add(e)` | O(log n) | Red-black tree insertion |
+| `remove(e)` | O(log n) | Tree rebalancing |
+| `contains(e)` | O(log n) | Tree traversal |
+| `first()`, `last()` | O(log n) | Tree extremes |
+
+**NavigableSet methods:**
+```java
+TreeSet<Integer> nums = new TreeSet<>(List.of(10, 20, 30, 40, 50));
+nums.floor(25);     // 20 — greatest element ≤ 25
+nums.ceiling(25);   // 30 — smallest element ≥ 25
+nums.lower(30);     // 20 — greatest element < 30
+nums.higher(30);    // 40 — smallest element > 30
+nums.headSet(30);   // [10, 20] — elements < 30
+nums.tailSet(30);   // [30, 40, 50] — elements ≥ 30
+nums.subSet(20, 40); // [20, 30] — elements in range [20, 40)
+```
+
+<Callout type="warning" title="TreeSet Trap">
+TreeSet uses `compareTo()` for equality, NOT `equals()`. If `a.compareTo(b) == 0`, TreeSet treats them as equal **even if `a.equals(b)` is false**. This can silently lose elements. Always make `compareTo()` consistent with `equals()`.
+</Callout>
+
+### EnumSet
+
+The most efficient Set for enum values — uses a bit vector internally:
+
+```java
+enum Day { MON, TUE, WED, THU, FRI, SAT, SUN }
+
+EnumSet<Day> weekdays = EnumSet.range(Day.MON, Day.FRI);
+EnumSet<Day> weekend = EnumSet.of(Day.SAT, Day.SUN);
+EnumSet<Day> all = EnumSet.allOf(Day.class);
+EnumSet<Day> none = EnumSet.noneOf(Day.class);
+```
+
+### Set Operations
+
+```java
+Set<Integer> a = new HashSet<>(Set.of(1, 2, 3, 4));
+Set<Integer> b = new HashSet<>(Set.of(3, 4, 5, 6));
+
+// Union
+Set<Integer> union = new HashSet<>(a);
+union.addAll(b);           // {1, 2, 3, 4, 5, 6}
+
+// Intersection
+Set<Integer> inter = new HashSet<>(a);
+inter.retainAll(b);        // {3, 4}
+
+// Difference
+Set<Integer> diff = new HashSet<>(a);
+diff.removeAll(b);         // {1, 2}
+```
+
+---
+
+## Queue Interface — FIFO Ordering
+
+Queue follows **First-In, First-Out** (FIFO) ordering:
+
+```java
+Queue<String> queue = new LinkedList<>();
+queue.offer("A");     // Add to tail
+queue.offer("B");
+queue.offer("C");
+
+queue.peek();         // "A" — see head without removing
+queue.poll();         // "A" — remove and return head
+queue.poll();         // "B"
+```
+
+**Two sets of methods:**
+
+| Operation | Throws Exception | Returns Special Value |
+|-----------|-----------------|----------------------|
+| Insert | `add(e)` — throws if full | `offer(e)` — returns false |
+| Remove | `remove()` — throws if empty | `poll()` — returns null |
+| Examine | `element()` — throws if empty | `peek()` — returns null |
+
+**Rule:** Use `offer/poll/peek` for capacity-limited queues. Use `add/remove/element` when failure is unexpected.
+
+### PriorityQueue
+
+Elements are dequeued in **priority order** (natural ordering or Comparator), not insertion order:
+
+<Playground
+  title="PriorityQueue — Not Sorted During Iteration!"
+  description="PriorityQueue guarantees order only on poll(), NOT during iteration"
+  code={`import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        PriorityQueue<Integer> pq = new PriorityQueue<>();
+        pq.offer(30);
+        pq.offer(10);
+        pq.offer(20);
+
+        // WARNING: iteration does NOT guarantee order!
+        System.out.println("Iteration: " + pq);  // May show [10, 30, 20]
+
+        // poll() guarantees min element each time
+        System.out.println("poll: " + pq.poll());  // 10 (smallest)
+        System.out.println("poll: " + pq.poll());  // 20
+        System.out.println("poll: " + pq.poll());  // 30
+
+        // Max-heap — reverse order
+        PriorityQueue<Integer> maxHeap = new PriorityQueue<>(Comparator.reverseOrder());
+        maxHeap.addAll(List.of(30, 10, 20));
+        System.out.println("Max poll: " + maxHeap.poll());  // 30 (largest)
+
+        // Custom objects
+        PriorityQueue<String> byLength = new PriorityQueue<>(
+            Comparator.comparingInt(String::length)
+        );
+        byLength.addAll(List.of("banana", "fig", "apple"));
+        System.out.println("Shortest: " + byLength.poll());  // "fig"
+    }
+}`}
+/>
+
+| Operation | Time | Why |
+|-----------|------|-----|
+| `offer(e)` | O(log n) | Heap insertion + sift-up |
+| `poll()` | O(log n) | Remove root + sift-down |
+| `peek()` | O(1) | Root of heap |
+| `contains(e)` | O(n) | Linear search (not indexed) |
+
+<Callout type="warning" title="Common Mistake">
+PriorityQueue is backed by a **binary heap**, not a sorted array. Iterating or printing it does NOT show elements in order — only `poll()` extracts them in priority order. If you need a sorted collection, use `TreeSet`.
+</Callout>
+
+---
+
+## Deque Interface — Double-Ended Queue
+
+Deque (pronounced "deck") supports add/remove from **both ends**:
+
+```java
+Deque<String> deque = new ArrayDeque<>();
+
+// As a Queue (FIFO)
+deque.offerLast("A");   // Add to tail
+deque.offerLast("B");
+deque.pollFirst();       // Remove from head → "A"
+
+// As a Stack (LIFO)
+deque.push("X");         // Add to head (same as addFirst)
+deque.push("Y");
+deque.pop();             // Remove from head → "Y" (LIFO)
+
+// Double-ended
+deque.offerFirst("front");
+deque.offerLast("back");
+deque.peekFirst();       // "front"
+deque.peekLast();        // "back"
+```
+
+### ArrayDeque — The Best Deque
+
+- Backed by a **resizable circular array**
+- Faster than `LinkedList` for both stack and queue operations
+- **No capacity limit** (grows as needed)
+- **Not thread-safe**
+- **Does not allow null elements**
+
+```java
+// Use as Stack (faster than java.util.Stack)
+Deque<String> stack = new ArrayDeque<>();
+stack.push("A");
+stack.push("B");
+stack.pop();    // "B"
+
+// Use as Queue (faster than LinkedList)
+Deque<String> queue = new ArrayDeque<>();
+queue.offer("A");
+queue.offer("B");
+queue.poll();   // "A"
+```
+
+---
+
+## BlockingQueue — Concurrent Queues
+
+BlockingQueue adds blocking operations — threads wait when the queue is empty or full:
+
+| Implementation | Bounded | Notes |
+|---------------|---------|-------|
+| `ArrayBlockingQueue` | Yes (fixed) | Bounded array, fair/unfair locking |
+| `LinkedBlockingQueue` | Optional | Default unbounded, uses separate locks for head/tail |
+| `PriorityBlockingQueue` | No | Priority-ordered, unbounded |
+| `SynchronousQueue` | 0 capacity | Direct handoff — put() blocks until take() |
+| `DelayQueue` | No | Elements become available after a delay |
+
+```java
+BlockingQueue<String> queue = new ArrayBlockingQueue<>(10);
+
+// Producer thread
+queue.put("task");     // Blocks if queue is full
+
+// Consumer thread
+String task = queue.take();  // Blocks if queue is empty
+```
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. HashSet with broken hashCode**
+```java
+Set<Person> set = new HashSet<>();
+set.add(new Person("Alice"));
+set.add(new Person("Alice"));
+// If Person doesn't override hashCode(), both are added — duplicates!
+```
+
+**2. TreeSet with inconsistent compareTo**
+```java
+// If compareTo returns 0 for non-equal objects, TreeSet drops them
+Set<String> byLength = new TreeSet<>(Comparator.comparingInt(String::length));
+byLength.add("ab");
+byLength.add("cd");   // LOST! Same length → compareTo returns 0 → "equal"
+```
+
+**3. PriorityQueue iteration order**
+```java
+PriorityQueue<Integer> pq = new PriorityQueue<>(List.of(3,1,2));
+for (int n : pq) System.out.print(n);  // May print "1 3 2" — NOT sorted!
+// Only poll() gives order
+```
+
+**4. Using LinkedList as Queue (use ArrayDeque instead)**
+```java
+Queue<String> bad = new LinkedList<>();    // Works but slower
+Queue<String> good = new ArrayDeque<>();  // Faster, less memory
+```
+
+---
+
+## Comparisons
+
+| Set | Ordering | Time (add/contains) | Null | Thread-Safe | Best For |
+|-----|----------|---------------------|------|------------|----------|
+| `HashSet` | None | O(1) | 1 null | No | General uniqueness |
+| `LinkedHashSet` | Insertion order | O(1) | 1 null | No | Ordered uniqueness |
+| `TreeSet` | Sorted | O(log n) | No null | No | Range queries, sorted iteration |
+| `EnumSet` | Enum order | O(1) | No null | No | Enum flags |
+| `CopyOnWriteArraySet` | Insertion order | O(n) | Yes | Yes | Small concurrent sets |
+
+| Queue | Ordering | Bounded | Thread-Safe | Best For |
+|-------|----------|---------|------------|----------|
+| `ArrayDeque` | FIFO/LIFO | No | No | Stack or Queue (default choice) |
+| `PriorityQueue` | Priority | No | No | Processing by importance |
+| `ArrayBlockingQueue` | FIFO | Yes | Yes | Bounded producer-consumer |
+| `LinkedBlockingQueue` | FIFO | Optional | Yes | Unbounded producer-consumer |
+| `SynchronousQueue` | Direct handoff | 0 | Yes | Thread handoff |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What's the difference between HashSet, TreeSet, and LinkedHashSet?"**
+
+> HashSet: O(1) operations, no ordering guarantee. TreeSet: O(log n) operations, elements sorted (natural order or Comparator). LinkedHashSet: O(1) operations, maintains insertion order. HashSet is the default. Use TreeSet when you need sorted iteration or range queries. Use LinkedHashSet when you need uniqueness with predictable iteration order.
+
+**Q2: "How does HashSet check for duplicates?"**
+
+> It calls `hashCode()` to find the bucket, then `equals()` to check if an equal element exists. If `hashCode()` matches and `equals()` returns true, the element is a duplicate and isn't added. This is why you must override both `equals()` and `hashCode()` for custom objects in HashSets.
+
+**Q3: "Why does PriorityQueue iteration not show sorted order?"**
+
+> PriorityQueue is backed by a binary heap, which only guarantees the root is the min (or max). The heap property doesn't require all elements to be sorted — only that each parent is smaller than its children. Only `poll()` extracts elements in order, because it removes the root and re-heaps. Iteration traverses the array in storage order, not heap order.
+
+**Q4: "When should you use ArrayDeque over LinkedList?"**
+
+> Almost always. ArrayDeque is faster for both stack and queue operations due to cache-friendly contiguous memory. LinkedList uses node objects with prev/next pointers — more memory, worse cache performance. The only case for LinkedList as a queue is when you need null elements (ArrayDeque doesn't allow null).
+
+**Q5: "What is the difference between offer() and add() in Queue?"**
+
+> Both add an element to the queue. `add()` throws `IllegalStateException` if the queue is full (bounded). `offer()` returns `false` instead. Similarly, `remove()` throws on empty queue, `poll()` returns null. Use `offer/poll/peek` for bounded queues where fullness/emptiness is expected.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What happens when you add a duplicate to a HashSet?"
+  options={[
+    { text: "Throws DuplicateElementException" },
+    { text: "Replaces the existing element" },
+    { text: "Silently ignored — add() returns false", correct: true, explanation: "HashSet.add() checks hashCode() then equals(). If an equal element exists, the new one is not added and add() returns false. No exception, no replacement. The original element stays." },
+    { text: "Both copies are stored" }
+  ]}
+/>
+
+<Quiz
+  question="Is PriorityQueue iteration guaranteed to be in sorted order?"
+  options={[
+    { text: "Yes — elements are always sorted" },
+    { text: "No — only poll() returns elements in priority order", correct: true, explanation: "PriorityQueue uses a binary heap. The heap property only guarantees the root (minimum/maximum) is correct. Internal array storage is NOT sorted. Only poll() extracts elements in order by removing the root and re-heaping." },
+    { text: "Yes — but only for Comparable elements" },
+    { text: "Depends on the Comparator" }
+  ]}
+/>
+
+<Quiz
+  question="Which Queue implementation should replace java.util.Stack?"
+  options={[
+    { text: "LinkedList" },
+    { text: "ArrayDeque", correct: true, explanation: "ArrayDeque is the recommended replacement for Stack (which is a legacy class extending Vector). ArrayDeque is faster — no synchronization overhead, better cache performance, and implements Deque for both stack (push/pop) and queue (offer/poll) operations." },
+    { text: "PriorityQueue" },
+    { text: "ConcurrentLinkedQueue" }
+  ]}
+/>
+
+<Quiz
+  question="TreeSet uses which method for equality?"
+  options={[
+    { text: "equals()" },
+    { text: "compareTo() (or Comparator.compare())", correct: true, explanation: "TreeSet uses compareTo() to determine equality — if compareTo returns 0, TreeSet considers the elements equal, even if equals() returns false. This can silently lose elements if compareTo isn't consistent with equals." },
+    { text: "hashCode()" },
+    { text: "== (reference equality)" }
+  ]}
+/>
+
+<Quiz
+  question="What does offer() return when a bounded queue is full?"
+  options={[
+    { text: "Throws IllegalStateException" },
+    { text: "false", correct: true, explanation: "offer() returns false when the queue is at capacity. add() throws IllegalStateException for the same condition. offer/poll/peek are the 'safe' methods that return special values instead of throwing." },
+    { text: "null" },
+    { text: "Blocks until space is available" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="collections"
+  cards={[
+    {
+      front: "HashSet vs TreeSet vs LinkedHashSet?",
+      back: "HashSet: O(1), no order. TreeSet: O(log n), sorted. LinkedHashSet: O(1), insertion order. Default: HashSet. Use TreeSet for range queries, LinkedHashSet for ordered uniqueness."
+    },
+    {
+      front: "How does HashSet detect duplicates?",
+      back: "hashCode() → find bucket. equals() → check if equal element exists. Both must be overridden correctly. Same hashCode but different equals = collision. Same equals but different hashCode = duplicate appears!"
+    },
+    {
+      front: "Why is PriorityQueue iteration unordered?",
+      back: "It's a binary heap — only the root is guaranteed to be min/max. Internal array isn't sorted. Only poll() extracts in order (removes root, re-heaps). Use TreeSet if you need sorted iteration."
+    },
+    {
+      front: "ArrayDeque vs LinkedList as Queue?",
+      back: "ArrayDeque: faster (contiguous memory, cache-friendly), less memory. LinkedList: allows nulls, implements both List and Deque. Use ArrayDeque as default for both stack and queue operations."
+    },
+    {
+      front: "add() vs offer() in Queue?",
+      back: "add() throws IllegalStateException if full. offer() returns false. Similarly: remove() throws if empty, poll() returns null. element() throws, peek() returns null. Use offer/poll/peek for bounded queues."
+    },
+    {
+      front: "TreeSet trap with compareTo?",
+      back: "TreeSet uses compareTo() for equality, NOT equals(). If compareTo() returns 0 for non-equal objects, one is silently dropped. Always make compareTo() consistent with equals()."
+    },
+    {
+      front: "What is EnumSet?",
+      back: "The most efficient Set for enum values — backed by a bit vector. O(1) operations. Use EnumSet.of(), range(), allOf(), noneOf(). No nulls allowed."
+    },
+    {
+      front: "What is SynchronousQueue?",
+      back: "A BlockingQueue with 0 capacity — direct handoff. put() blocks until take() is called. Used for thread-to-thread direct communication. No buffering."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **HashSet is the default Set** — O(1) operations, no ordering. Use TreeSet only when you need sorted iteration or range queries. LinkedHashSet for insertion-order iteration.
+
+2. **TreeSet uses `compareTo()` for equality, not `equals()`** — if `compareTo()` returns 0 for non-equal objects, one is silently dropped. Always make `compareTo()` consistent with `equals()`.
+
+3. **PriorityQueue is NOT sorted during iteration** — it's a binary heap. Only `poll()` returns elements in priority order. Use TreeSet if you need sorted iteration.
+
+4. **ArrayDeque replaces both Stack and LinkedList-as-Queue** — faster, less memory, cache-friendly. Use it as the default for both stack (push/pop) and queue (offer/poll) operations.
+
+5. **`offer/poll/peek` vs `add/remove/element`** — the first set returns special values (false/null) on failure. The second throws exceptions. Use offer/poll/peek for bounded queues where fullness/emptiness is expected.

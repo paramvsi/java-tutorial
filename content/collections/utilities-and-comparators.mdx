@@ -1,0 +1,509 @@
+---
+title: "Collections Utilities, Comparable & Comparator"
+description: "Collections utility class, Arrays utility class, Comparable vs Comparator, natural ordering, custom sorting, and the concurrent collection patterns that protect multithreaded code"
+topic: "collections"
+order: 4
+difficulty: "intermediate"
+estimatedMinutes: 25
+tags: ["Collections", "Arrays", "Comparable", "Comparator", "sort", "binarySearch", "unmodifiable", "synchronized", "concurrent", "fail-fast", "fail-safe"]
+---
+
+# Collections Utilities, Comparable & Comparator
+
+The `Collections` and `Arrays` utility classes contain methods you'll use daily — sorting, searching, creating immutable views, synchronized wrappers. And the Comparable/Comparator question is asked in almost every interview: "What's the difference? When do you use which?" This section also covers concurrent collections and the fail-fast vs fail-safe iterator distinction — critical for multithreaded applications.
+
+---
+
+## Collections Utility Class
+
+`java.util.Collections` provides static methods for operating on collections:
+
+### Sorting and Searching
+
+```java
+List<String> list = new ArrayList<>(List.of("banana", "apple", "cherry"));
+
+// Sort — natural order
+Collections.sort(list);                    // [apple, banana, cherry]
+
+// Sort — custom comparator
+Collections.sort(list, Comparator.reverseOrder());  // [cherry, banana, apple]
+
+// Modern equivalent (Java 8+)
+list.sort(Comparator.naturalOrder());
+
+// Binary search (list MUST be sorted)
+int index = Collections.binarySearch(list, "banana");  // Returns index
+// If not found: returns -(insertion point) - 1
+```
+
+### Reordering
+
+```java
+Collections.reverse(list);                 // Reverse order
+Collections.shuffle(list);                 // Random order
+Collections.swap(list, 0, 2);             // Swap elements at indices 0 and 2
+Collections.rotate(list, 1);               // Rotate right by 1: [c, a, b] → [b, c, a]
+```
+
+### Min, Max, Frequency
+
+```java
+Collections.min(list);                     // "apple" (natural order)
+Collections.max(list);                     // "cherry"
+Collections.frequency(list, "apple");      // 1 (count of occurrences)
+Collections.disjoint(list1, list2);        // true if no common elements
+```
+
+### Immutable Views and Wrappers
+
+<Playground
+  title="Unmodifiable and Synchronized Collections"
+  description="Wrapping collections for safety"
+  code={`import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        List<String> list = new ArrayList<>(List.of("A", "B", "C"));
+
+        // Unmodifiable view — read-only wrapper
+        List<String> readOnly = Collections.unmodifiableList(list);
+        // readOnly.add("D");  // UnsupportedOperationException!
+        list.add("D");          // Original is still modifiable!
+        System.out.println(readOnly);  // [A, B, C, D] — view reflects changes
+
+        // Truly immutable (Java 10+)
+        List<String> immutable = List.copyOf(list);  // Independent copy
+        list.add("E");
+        System.out.println(immutable);  // [A, B, C, D] — NOT affected
+
+        // Synchronized wrapper — thread-safe
+        List<String> syncList = Collections.synchronizedList(new ArrayList<>());
+        syncList.add("A");
+        // Must synchronize on the list during iteration!
+        synchronized (syncList) {
+            for (String s : syncList) {
+                System.out.println(s);
+            }
+        }
+
+        // Empty collections (immutable)
+        List<String> emptyList = Collections.emptyList();
+        Set<String> emptySet = Collections.emptySet();
+        Map<String, String> emptyMap = Collections.emptyMap();
+
+        // Singleton collections (immutable, one element)
+        List<String> single = Collections.singletonList("only");
+        Set<String> singleSet = Collections.singleton("only");
+        Map<String, Integer> singleMap = Collections.singletonMap("key", 1);
+
+        // Type-checked wrapper (prevents wrong type at runtime)
+        List<String> checked = Collections.checkedList(new ArrayList<>(), String.class);
+    }
+}`}
+/>
+
+<Callout type="warning" title="Unmodifiable ≠ Immutable">
+`Collections.unmodifiableList(list)` returns a **view** — you can't modify it through the view, but the original list can still be modified and changes are reflected. For true immutability, use `List.copyOf()` (Java 10+) or `List.of()` (Java 9+).
+</Callout>
+
+---
+
+## Arrays Utility Class
+
+`java.util.Arrays` provides static methods for arrays:
+
+```java
+int[] arr = {5, 2, 8, 1, 9, 3};
+
+// Sort
+Arrays.sort(arr);                          // [1, 2, 3, 5, 8, 9] — in-place
+Arrays.sort(arr, 1, 4);                   // Sort range [1, 4)
+Arrays.parallelSort(arr);                 // Parallel sort (Java 8+, large arrays)
+
+// Search (array must be sorted)
+int idx = Arrays.binarySearch(arr, 5);    // Returns index
+
+// Copy
+int[] copy = Arrays.copyOf(arr, arr.length);
+int[] partial = Arrays.copyOfRange(arr, 1, 4);
+
+// Fill
+Arrays.fill(arr, 0);                      // All elements = 0
+
+// Compare
+Arrays.equals(arr1, arr2);                // Element-by-element comparison
+Arrays.deepEquals(arr2d1, arr2d2);        // For multidimensional arrays
+
+// Print
+System.out.println(Arrays.toString(arr));           // [1, 2, 3, 5, 8, 9]
+System.out.println(Arrays.deepToString(arr2d));     // [[1, 2], [3, 4]]
+
+// Convert to List
+List<Integer> list = Arrays.asList(1, 2, 3);        // Fixed-size list!
+
+// Stream (Java 8+)
+IntStream stream = Arrays.stream(arr);
+
+// Mismatch (Java 9+) — first index where arrays differ
+int mismatch = Arrays.mismatch(arr1, arr2);         // -1 if equal
+```
+
+---
+
+## Comparable Interface — Natural Ordering
+
+`Comparable<T>` defines the **one natural ordering** for a class:
+
+```java
+public class Employee implements Comparable<Employee> {
+    private String name;
+    private double salary;
+
+    @Override
+    public int compareTo(Employee other) {
+        // Compare by salary (ascending)
+        return Double.compare(this.salary, other.salary);
+
+        // Don't use subtraction for doubles! (precision issues)
+        // return (int)(this.salary - other.salary);  // BAD — truncates, loses precision
+    }
+}
+
+// Now sortable
+List<Employee> employees = new ArrayList<>();
+Collections.sort(employees);     // Uses compareTo()
+TreeSet<Employee> sorted = new TreeSet<>(employees);
+```
+
+**`compareTo()` contract:**
+- Returns negative if `this < other`
+- Returns 0 if `this == other`
+- Returns positive if `this > other`
+- Must be **transitive**: if `a > b` and `b > c`, then `a > c`
+- Should be **consistent with equals**: if `compareTo() == 0`, then `equals()` should return `true`
+
+<Callout type="warning" title="Don't Use Subtraction for Comparison">
+```java
+// BAD — integer overflow!
+return this.id - other.id;  // If this.id=MAX_VALUE and other.id=-1, result overflows
+
+// GOOD
+return Integer.compare(this.id, other.id);
+return Double.compare(this.salary, other.salary);
+```
+</Callout>
+
+---
+
+## Comparator Interface — Custom Ordering
+
+`Comparator<T>` defines custom orderings **outside the class**:
+
+<Playground
+  title="Modern Comparator API (Java 8+)"
+  description="Comparator.comparing() with method references — the clean modern way"
+  code={`import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        List<String> names = new ArrayList<>(List.of(
+            "Charlie", "Alice", "Bob", "Dave", "Alice"
+        ));
+
+        // By length
+        names.sort(Comparator.comparingInt(String::length));
+        System.out.println("By length: " + names);
+
+        // By length, then alphabetically (tiebreaker)
+        names.sort(Comparator.comparingInt(String::length)
+                             .thenComparing(Comparator.naturalOrder()));
+        System.out.println("Length+alpha: " + names);
+
+        // Reverse
+        names.sort(Comparator.reverseOrder());
+        System.out.println("Reverse: " + names);
+
+        // Null-safe sorting
+        List<String> withNulls = new ArrayList<>(Arrays.asList("B", null, "A", null, "C"));
+        withNulls.sort(Comparator.nullsFirst(Comparator.naturalOrder()));
+        System.out.println("Nulls first: " + withNulls);
+
+        withNulls.sort(Comparator.nullsLast(Comparator.naturalOrder()));
+        System.out.println("Nulls last: " + withNulls);
+
+        // Reversed comparator
+        Comparator<String> byLengthDesc = Comparator.comparingInt(String::length).reversed();
+        names.sort(byLengthDesc);
+        System.out.println("Length desc: " + names);
+    }
+}`}
+/>
+
+### Comparator Factory Methods (Java 8+)
+
+| Method | Purpose | Example |
+|--------|---------|---------|
+| `comparing(keyExtractor)` | Sort by a field | `Comparator.comparing(Person::getName)` |
+| `comparingInt/Long/Double` | Primitive-optimized | `Comparator.comparingInt(String::length)` |
+| `thenComparing(...)` | Tiebreaker | `.thenComparing(Person::getAge)` |
+| `reversed()` | Reverse order | `.reversed()` |
+| `naturalOrder()` | Natural Comparable order | `Comparator.naturalOrder()` |
+| `reverseOrder()` | Reverse natural order | `Comparator.reverseOrder()` |
+| `nullsFirst(comp)` | Nulls before non-nulls | `Comparator.nullsFirst(...)` |
+| `nullsLast(comp)` | Nulls after non-nulls | `Comparator.nullsLast(...)` |
+
+### Comparable vs Comparator Summary
+
+| Feature | `Comparable<T>` | `Comparator<T>` |
+|---------|----------------|-----------------|
+| Package | `java.lang` | `java.util` |
+| Method | `compareTo(T)` | `compare(T, T)` |
+| Where defined | Inside the class | Outside (separate class/lambda) |
+| Orderings | One (natural) | Many (unlimited) |
+| Modifies class | Yes | No |
+| Lambda-friendly | No | Yes: `(a,b) -> a.length() - b.length()` |
+| Used by | `Collections.sort(list)` | `Collections.sort(list, comparator)` |
+| Best for | One obvious ordering | Multiple sort options |
+
+---
+
+## Concurrent Collections
+
+### Fail-Fast vs Fail-Safe Iterators
+
+| Feature | Fail-Fast | Fail-Safe |
+|---------|-----------|-----------|
+| Detects concurrent modification | Yes — throws `ConcurrentModificationException` | No — works on a snapshot/copy |
+| Collections | `ArrayList`, `HashMap`, `HashSet`, `LinkedList` | `ConcurrentHashMap`, `CopyOnWriteArrayList`, `ConcurrentSkipListMap` |
+| Modification during iteration | Throws exception | Allowed (may not see updates) |
+| Performance | Fast (no copy) | Slightly slower (snapshot overhead) |
+| Thread safety | Not thread-safe | Thread-safe |
+
+```java
+// Fail-fast — throws ConcurrentModificationException
+List<String> list = new ArrayList<>(List.of("a", "b", "c"));
+for (String s : list) {
+    list.remove(s);   // ConcurrentModificationException!
+}
+
+// Fail-safe — works on snapshot
+CopyOnWriteArrayList<String> cowList = new CopyOnWriteArrayList<>(List.of("a", "b", "c"));
+for (String s : cowList) {
+    cowList.remove(s);   // OK — iterating over old snapshot
+}
+```
+
+### Key Concurrent Collections
+
+| Collection | Thread-Safe | Null | Iterator | Best For |
+|-----------|------------|------|----------|----------|
+| `ConcurrentHashMap` | Yes (per-bucket lock) | No nulls | Weakly consistent | High-concurrency maps |
+| `CopyOnWriteArrayList` | Yes (copy-on-write) | Yes | Snapshot | Read-heavy lists |
+| `ConcurrentSkipListMap` | Yes (lock-free) | No nulls | Weakly consistent | Sorted concurrent maps |
+| `ConcurrentSkipListSet` | Yes (lock-free) | No nulls | Weakly consistent | Sorted concurrent sets |
+| `ConcurrentLinkedQueue` | Yes (CAS) | No nulls | Weakly consistent | Non-blocking queues |
+| `BlockingQueue` impls | Yes (locks) | No nulls | N/A | Producer-consumer |
+
+<Callout type="tip" title="Interview Tip">
+"What is a fail-fast iterator?" — It detects structural modification (add/remove) during iteration and throws ConcurrentModificationException. It works by checking a `modCount` field — if it changes between iterations, the iterator knows the collection was modified. It's NOT about thread safety — even single-threaded modification during for-each triggers it.
+</Callout>
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Using subtraction for comparison**
+```java
+// BAD — integer overflow for large values
+return a.id - b.id;    // Integer.MAX_VALUE - (-1) = overflow!
+
+// GOOD
+return Integer.compare(a.id, b.id);
+```
+
+**2. Comparable inconsistent with equals**
+```java
+// If compareTo returns 0 for objects where equals returns false:
+// TreeSet treats them as duplicates, HashMap doesn't — inconsistent behavior
+```
+
+**3. unmodifiableList is a VIEW, not a copy**
+```java
+List<String> original = new ArrayList<>(List.of("a", "b"));
+List<String> unmod = Collections.unmodifiableList(original);
+original.add("c");
+System.out.println(unmod);  // [a, b, c] — view reflects original changes!
+// Use List.copyOf() for a true immutable copy
+```
+
+**4. synchronizedList requires manual sync for iteration**
+```java
+List<String> sync = Collections.synchronizedList(new ArrayList<>());
+// Individual operations are thread-safe
+sync.add("a");  // Safe
+
+// But iteration is NOT automatically synchronized
+synchronized (sync) {  // Must manually synchronize!
+    for (String s : sync) { ... }
+}
+```
+
+**5. Forgetting that binarySearch requires sorted input**
+```java
+List<Integer> unsorted = List.of(3, 1, 4, 1, 5);
+Collections.binarySearch(unsorted, 4);  // Undefined result! Must sort first
+```
+
+---
+
+## Comparisons
+
+| Utility | `Collections.sort()` | `list.sort()` | `Arrays.sort()` |
+|---------|---------------------|---------------|-----------------|
+| Input | List | List | Array |
+| In-place | Yes | Yes | Yes |
+| Algorithm | TimSort | TimSort | Dual-pivot Quicksort (primitives), TimSort (objects) |
+| Stable | Yes | Yes | Yes (objects), No (primitives) |
+| Null handling | Depends on Comparator | Same | Same |
+
+| Immutability | `Collections.unmodifiableList()` | `List.of()` | `List.copyOf()` |
+|-------------|--------------------------------|-------------|-----------------|
+| Immutable? | View only (original can change) | Yes | Yes |
+| Null elements | Depends on original | No | No |
+| Independent copy | No | Yes (is the original) | Yes |
+| Java version | 1.2+ | 9+ | 10+ |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What's the difference between Comparable and Comparator?"**
+
+> `Comparable` defines one natural ordering inside the class via `compareTo()`. `Comparator` defines custom orderings outside the class via `compare()`. Use Comparable when there's one obvious ordering (alphabetical for String). Use Comparator when you need multiple sort options or can't modify the class. Modern Java's `Comparator.comparing()` with method references is the cleanest approach.
+
+**Q2: "What is a fail-fast iterator?"**
+
+> An iterator that detects structural modification during iteration and throws `ConcurrentModificationException`. It works by tracking a `modCount` — if the collection's modCount changes between `next()` calls, the iterator fails. This happens even in single-threaded code. Fail-safe iterators (CopyOnWriteArrayList, ConcurrentHashMap) work on snapshots and don't throw.
+
+**Q3: "What's the difference between `Collections.unmodifiableList()` and `List.of()`?"**
+
+> `unmodifiableList()` returns a read-only VIEW of the original — changes to the original are reflected. `List.of()` creates a truly immutable list — independent, can't be modified by anyone, and doesn't allow nulls. `List.copyOf()` (Java 10) creates an immutable copy of an existing collection.
+
+**Q4: "Why shouldn't you use subtraction for compareTo?"**
+
+> Integer overflow. If `a` is `Integer.MAX_VALUE` and `b` is `-1`, then `a - b` overflows to a negative number, giving the wrong comparison result. Always use `Integer.compare(a, b)` or `Double.compare(a, b)` — they handle edge cases correctly.
+
+**Q5: "How does `Collections.synchronizedList()` work?"**
+
+> It wraps every method in a `synchronized` block on the list itself. Individual operations (add, get, remove) are thread-safe. But compound operations and iteration are NOT — you must manually synchronize on the list: `synchronized(list) { for(...) {} }`. For better concurrent performance, use `CopyOnWriteArrayList` or `ConcurrentLinkedQueue`.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What's the difference between Collections.unmodifiableList() and List.copyOf()?"
+  options={[
+    { text: "They're the same" },
+    { text: "unmodifiableList is a view (reflects original changes); copyOf is an independent immutable copy", correct: true, explanation: "unmodifiableList() wraps the original — changes to the original show through the view. List.copyOf() creates a separate immutable copy — independent of the original. copyOf also rejects null elements." },
+    { text: "unmodifiableList is immutable; copyOf is a view" },
+    { text: "copyOf is slower" }
+  ]}
+/>
+
+<Quiz
+  question="What does fail-fast mean for iterators?"
+  options={[
+    { text: "The iterator skips modified elements" },
+    { text: "Throws ConcurrentModificationException if the collection is structurally modified during iteration", correct: true, explanation: "Fail-fast iterators track a modCount. If the collection's modCount changes between next() calls (via add/remove outside the iterator), it throws ConcurrentModificationException. This is a best-effort detection, not a guarantee." },
+    { text: "The iterator stops silently" },
+    { text: "Only happens in multithreaded code" }
+  ]}
+/>
+
+<Quiz
+  question="Why is Integer.compare(a, b) better than a - b for comparison?"
+  options={[
+    { text: "It's faster" },
+    { text: "It avoids integer overflow", correct: true, explanation: "a - b can overflow: Integer.MAX_VALUE - (-1) wraps to a negative number, giving wrong results. Integer.compare() uses branching to return -1, 0, or 1 safely without arithmetic overflow." },
+    { text: "It handles nulls" },
+    { text: "It's required by the JLS" }
+  ]}
+/>
+
+<Quiz
+  question="What Comparator method adds a tiebreaker sort?"
+  options={[
+    { text: "andThen()" },
+    { text: "thenComparing()", correct: true, explanation: "Comparator.comparing(Person::getName).thenComparing(Person::getAge) sorts by name first, then by age for ties. thenComparing() returns a new Comparator that uses the second criterion when the first returns 0." },
+    { text: "secondarySort()" },
+    { text: "chain()" }
+  ]}
+/>
+
+<Quiz
+  question="Does Collections.synchronizedList() make iteration thread-safe?"
+  options={[
+    { text: "Yes — all operations are synchronized" },
+    { text: "No — you must manually synchronize during iteration", correct: true, explanation: "synchronizedList wraps individual methods (add, get, remove) but not compound operations like iteration. You must wrap for-each in synchronized(list) { }. Otherwise another thread can modify the list between hasNext() and next(), causing ConcurrentModificationException." },
+    { text: "Yes — but only with for-each loops" },
+    { text: "No — use Vector instead" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="collections"
+  cards={[
+    {
+      front: "Comparable vs Comparator — one-sentence difference?",
+      back: "Comparable: ONE natural ordering INSIDE the class (compareTo). Comparator: MANY custom orderings OUTSIDE the class (compare). Use Comparator.comparing() with method references in modern Java."
+    },
+    {
+      front: "What is fail-fast vs fail-safe?",
+      back: "Fail-fast: detects modification during iteration, throws ConcurrentModificationException (ArrayList, HashMap). Fail-safe: works on snapshot, no exception (CopyOnWriteArrayList, ConcurrentHashMap)."
+    },
+    {
+      front: "unmodifiableList vs List.of() vs List.copyOf()?",
+      back: "unmodifiableList: VIEW of original (changes reflected). List.of(): truly immutable (new list). List.copyOf(): immutable COPY of existing collection. All reject modification; only copyOf/of are truly independent."
+    },
+    {
+      front: "Why not use a - b for compareTo?",
+      back: "Integer overflow. MAX_VALUE - (-1) wraps negative → wrong result. Use Integer.compare(a, b) or Double.compare(a, b) instead. They handle edge cases safely."
+    },
+    {
+      front: "How to sort by multiple fields with Comparator?",
+      back: "Comparator.comparing(Person::getName).thenComparing(Person::getAge).thenComparingDouble(Person::getSalary). Chain thenComparing() for tiebreakers."
+    },
+    {
+      front: "Is synchronizedList iteration thread-safe?",
+      back: "No. Individual operations (add/get/remove) are synchronized, but iteration is NOT. Must wrap in synchronized(list) { for(...) }. Better: use CopyOnWriteArrayList for read-heavy access."
+    },
+    {
+      front: "Comparator.nullsFirst() vs nullsLast()?",
+      back: "nullsFirst: null elements sort before non-null. nullsLast: null elements sort after non-null. Wrap around another comparator: Comparator.nullsFirst(Comparator.naturalOrder())."
+    },
+    {
+      front: "What algorithm does Collections.sort() use?",
+      back: "TimSort — a hybrid merge sort + insertion sort. Stable (equal elements keep original order). O(n log n) worst case. Also used by Arrays.sort() for objects. Arrays.sort() uses dual-pivot Quicksort for primitives."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Comparable = one natural ordering inside the class; Comparator = custom orderings outside** — use `Comparator.comparing()` with `thenComparing()` for clean multi-field sorting.
+
+2. **Never use subtraction for comparison** — integer overflow breaks it. Always use `Integer.compare()`, `Double.compare()`, or `Comparator.comparingInt()`.
+
+3. **`unmodifiableList()` is a VIEW, not immutable** — the original can still be modified. Use `List.copyOf()` (Java 10+) for true immutability.
+
+4. **Fail-fast iterators throw on structural modification** — even in single-threaded code. Use `Iterator.remove()`, `removeIf()`, or fail-safe collections (`CopyOnWriteArrayList`).
+
+5. **`synchronizedList()` doesn't make iteration thread-safe** — you must manually synchronize on the list during iteration. For better concurrency, use `CopyOnWriteArrayList` or `ConcurrentHashMap`.

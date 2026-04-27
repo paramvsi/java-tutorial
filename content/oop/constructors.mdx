@@ -1,0 +1,526 @@
+---
+title: "Constructors"
+description: "Default, parameterized, copy constructors, constructor chaining, initialization blocks, and the exact order things run when you call new — the lifecycle interviewers love to test"
+topic: "oop"
+order: 2
+difficulty: "beginner"
+estimatedMinutes: 20
+tags: ["constructor", "default-constructor", "constructor-chaining", "copy-constructor", "initialization-order", "static-block", "instance-block"]
+---
+
+# Constructors
+
+Constructors control how objects are born. Interviewers test them because they reveal understanding of initialization order, `this()` vs `super()`, and what the compiler generates behind the scenes. "Does Java provide a default constructor if you write your own?" No — and that one-word answer has tripped up countless candidates who assumed otherwise.
+
+---
+
+## Default Constructor
+
+If you don't write any constructor, the compiler generates a **no-argument default constructor**:
+
+```java
+public class Dog {
+    String name;
+    // Compiler generates: public Dog() { super(); }
+}
+
+Dog d = new Dog();   // Works — default constructor
+```
+
+**But the moment you write ANY constructor, the default disappears:**
+
+```java
+public class Dog {
+    String name;
+    public Dog(String name) {   // Custom constructor
+        this.name = name;
+    }
+}
+
+// Dog d = new Dog();            // Compiler error! No no-arg constructor
+Dog d = new Dog("Rex");          // OK
+```
+
+<Callout type="tip" title="Interview Tip">
+"Does Java always provide a default constructor?" — No. Only when you don't write any constructor at all. If you write even one constructor, the compiler does not generate a default. If you want both, you must explicitly write the no-arg constructor yourself.
+</Callout>
+
+---
+
+## Parameterized Constructor
+
+Constructors that accept arguments to initialize the object:
+
+```java
+public class BankAccount {
+    private final String owner;
+    private final String accountNumber;
+    private double balance;
+
+    // Parameterized constructor
+    public BankAccount(String owner, String accountNumber, double initialBalance) {
+        this.owner = owner;
+        this.accountNumber = accountNumber;
+        this.balance = initialBalance;
+    }
+}
+```
+
+---
+
+## Constructor Overloading
+
+A class can have multiple constructors with different parameter lists:
+
+```java
+public class Rectangle {
+    private double width;
+    private double height;
+
+    // No-arg — default values
+    public Rectangle() {
+        this(1.0, 1.0);         // Delegates to the 2-arg constructor
+    }
+
+    // One-arg — square
+    public Rectangle(double side) {
+        this(side, side);        // Delegates to the 2-arg constructor
+    }
+
+    // Two-arg — full specification
+    public Rectangle(double width, double height) {
+        this.width = width;
+        this.height = height;
+    }
+}
+```
+
+---
+
+## Constructor Chaining — `this()` and `super()`
+
+### `this()` — Call Another Constructor in the Same Class
+
+```java
+public class Employee {
+    private String name;
+    private int id;
+    private String department;
+
+    public Employee(String name, int id, String department) {
+        this.name = name;
+        this.id = id;
+        this.department = department;
+    }
+
+    public Employee(String name, int id) {
+        this(name, id, "General");   // Calls 3-arg constructor
+    }
+
+    public Employee(String name) {
+        this(name, -1);              // Calls 2-arg constructor → calls 3-arg
+    }
+}
+```
+
+### `super()` — Call Parent Class Constructor
+
+```java
+public class Animal {
+    String name;
+    Animal(String name) {
+        this.name = name;
+    }
+}
+
+public class Dog extends Animal {
+    String breed;
+    Dog(String name, String breed) {
+        super(name);            // Calls Animal(name) — MUST be first statement
+        this.breed = breed;
+    }
+}
+```
+
+**Rules:**
+- `this()` and `super()` must be the **first statement** in the constructor
+- You can't use both in the same constructor
+- If you don't write `super()`, the compiler inserts `super()` (no-arg) automatically
+- If the parent has no no-arg constructor, you **must** call `super(args)` explicitly
+
+<Callout type="warning" title="Common Mistake">
+If the parent class has only parameterized constructors (no default), every child constructor must explicitly call `super(args)`. Otherwise: compiler error — "there is no default constructor available."
+</Callout>
+
+---
+
+## Copy Constructor
+
+Java doesn't have a built-in copy constructor (unlike C++), but you can write one:
+
+```java
+public class Person {
+    private String name;
+    private List<String> hobbies;
+
+    // Regular constructor
+    public Person(String name, List<String> hobbies) {
+        this.name = name;
+        this.hobbies = hobbies;
+    }
+
+    // Copy constructor — deep copy
+    public Person(Person other) {
+        this.name = other.name;                         // String is immutable, safe to share
+        this.hobbies = new ArrayList<>(other.hobbies);  // Deep copy the mutable list
+    }
+}
+
+Person original = new Person("Alice", new ArrayList<>(List.of("chess", "hiking")));
+Person copy = new Person(original);     // Independent copy
+copy.hobbies.add("coding");
+// original.hobbies is unchanged — deep copy worked
+```
+
+**Copy constructor vs `clone()`:**
+
+| Feature | Copy Constructor | clone() |
+|---------|-----------------|---------|
+| Requires Cloneable | No | Yes |
+| Type-safe | Yes (checked at compile time) | No (returns Object, needs cast) |
+| Deep copy control | Full control | Must override carefully |
+| Recommended by Effective Java | Yes | No |
+
+---
+
+## Private Constructor
+
+A private constructor prevents external instantiation:
+
+```java
+// Singleton pattern
+public class Database {
+    private static final Database INSTANCE = new Database();
+
+    private Database() { }    // Private — can't call new Database() from outside
+
+    public static Database getInstance() {
+        return INSTANCE;
+    }
+}
+
+// Utility class (only static methods)
+public class MathUtils {
+    private MathUtils() {
+        throw new AssertionError("Cannot instantiate");  // Extra safety
+    }
+
+    public static int add(int a, int b) { return a + b; }
+}
+
+// Factory method pattern
+public class Shape {
+    private Shape() { }
+
+    public static Shape circle(double radius) {
+        return new Circle(radius);
+    }
+}
+```
+
+---
+
+## Static and Instance Initialization Blocks
+
+### Static Initializer Block
+
+Runs **once** when the class is first loaded:
+
+```java
+public class Config {
+    static final Map<String, String> SETTINGS;
+
+    static {
+        // Complex static initialization
+        SETTINGS = new HashMap<>();
+        SETTINGS.put("env", "production");
+        SETTINGS.put("timeout", "30");
+        System.out.println("Static block executed");
+    }
+}
+```
+
+### Instance Initializer Block
+
+Runs **every time** an object is created, before the constructor:
+
+```java
+public class Logger {
+    private final long createdAt;
+
+    {
+        // Instance block — runs before every constructor
+        createdAt = System.currentTimeMillis();
+        System.out.println("Instance block executed");
+    }
+
+    public Logger() {
+        System.out.println("Constructor executed");
+    }
+}
+// Output: "Instance block executed", then "Constructor executed"
+```
+
+**When to use instance blocks:**
+- Initialize fields that all constructors need (avoid duplication)
+- Anonymous classes (which can't have named constructors)
+
+---
+
+## Order of Initialization
+
+This is a **classic interview question**. The exact order when creating an object:
+
+<Playground
+  title="Initialization Order"
+  description="Watch the exact sequence when a class is loaded and an object is created"
+  code={`public class Main {
+    public static void main(String[] args) {
+        System.out.println("--- Creating first object ---");
+        new Child();
+        System.out.println("--- Creating second object ---");
+        new Child();
+    }
+}
+
+class Parent {
+    static { System.out.println("1. Parent STATIC block"); }
+    { System.out.println("4. Parent INSTANCE block"); }
+    Parent() { System.out.println("5. Parent CONSTRUCTOR"); }
+}
+
+class Child extends Parent {
+    static { System.out.println("2. Child STATIC block"); }
+    { System.out.println("6. Child INSTANCE block"); }
+    Child() { System.out.println("7. Child CONSTRUCTOR"); }
+}`}
+/>
+
+**Output:**
+```
+--- Creating first object ---
+1. Parent STATIC block        (once — class loading)
+2. Child STATIC block         (once — class loading)
+4. Parent INSTANCE block      (every new)
+5. Parent CONSTRUCTOR          (every new)
+6. Child INSTANCE block       (every new)
+7. Child CONSTRUCTOR           (every new)
+--- Creating second object ---
+4. Parent INSTANCE block      (again — per object)
+5. Parent CONSTRUCTOR
+6. Child INSTANCE block
+7. Child CONSTRUCTOR
+```
+
+**Order summary:**
+1. Parent static members (once)
+2. Child static members (once)
+3. Parent instance members + instance block
+4. Parent constructor
+5. Child instance members + instance block
+6. Child constructor
+
+<Callout type="tip" title="Interview Tip">
+Remember: **S**tatic before **I**nstance, **P**arent before **C**hild, **F**ields/blocks before **C**onstructor. Mnemonic: **SIP C, FC** — Static, Instance, Parent, Child, Fields, Constructor.
+</Callout>
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Assuming default constructor always exists**
+```java
+class Dog { Dog(String name) {} }
+// Dog d = new Dog();  // Error! No default constructor
+```
+
+**2. Calling methods from constructor (dangerous)**
+```java
+class Parent {
+    Parent() { init(); }         // Calls overridable method!
+    void init() { System.out.println("Parent init"); }
+}
+class Child extends Parent {
+    String name;
+    Child() { name = "test"; }
+    @Override void init() {
+        System.out.println(name.length());  // NPE! name is still null
+        // Constructor hasn't run yet when init() is called from super()
+    }
+}
+```
+
+**3. Forgetting `super()` with parameterized parent**
+```java
+class Animal { Animal(String name) {} }
+class Dog extends Animal {
+    Dog() { }  // Error! Animal has no no-arg constructor
+    Dog() { super("Unknown"); }  // Fix
+}
+```
+
+**4. `this()` and `super()` both first**
+```java
+Child() {
+    this("default");   // Can't also call super()
+    // super();         // Error — only one can be first
+}
+```
+
+---
+
+## Comparisons
+
+| Feature | Constructor | Method |
+|---------|------------|--------|
+| Name | Same as class name | Any valid identifier |
+| Return type | None (not even void) | Required |
+| Called by | `new` keyword | Object reference |
+| Inherited? | No | Yes |
+| Can be abstract? | No | Yes |
+| Can be final? | No | Yes |
+| Default provided? | Yes (if none written) | No |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "Can a constructor be private?"**
+
+> Yes. Private constructors prevent external instantiation. They're used in: Singleton pattern (one instance), utility classes (only static methods), factory method pattern (controlled creation), and builder pattern (force use of builder).
+
+**Q2: "What's the difference between `this()` and `super()`?"**
+
+> `this()` calls another constructor in the same class (constructor chaining). `super()` calls the parent class constructor. Both must be the first statement — you can't use both in the same constructor. If you don't write either, the compiler inserts `super()` automatically.
+
+**Q3: "Can a constructor call itself?"**
+
+> No — `this()` calling itself would cause infinite recursion. The compiler detects direct self-calls and reports "recursive constructor invocation." Indirect cycles (A calls B, B calls A) are also detected.
+
+**Q4: "What is the initialization order for an object?"**
+
+> Parent static blocks (once) → Child static blocks (once) → Parent instance blocks → Parent constructor → Child instance blocks → Child constructor. Static runs at class loading. Instance and constructor run per object.
+
+**Q5: "Why shouldn't you call overridable methods from a constructor?"**
+
+> If a subclass overrides the method, the subclass version runs before the subclass constructor completes. The subclass fields are still at their default values (null, 0), leading to NullPointerException or incorrect behavior. Always make methods called from constructors `private` or `final`.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="A class has only this constructor: MyClass(int x) {}. Can you call new MyClass()?"
+  options={[
+    { text: "Yes — Java always provides a default constructor" },
+    { text: "No — the default constructor is only generated when no constructors are written", correct: true, explanation: "The compiler generates a default no-arg constructor ONLY when you don't write any constructor. The moment you write one (even parameterized), the default disappears. You must explicitly add MyClass() {} if you want both." },
+    { text: "Yes — but it throws an exception" },
+    { text: "It depends on the superclass" }
+  ]}
+/>
+
+<Quiz
+  question="What is the correct initialization order?"
+  options={[
+    { text: "Constructor → static block → instance block" },
+    { text: "Static block → instance block → constructor", correct: true, explanation: "Static blocks run once at class loading. Instance blocks run before each constructor call. Constructor runs last. For inheritance: parent before child at each level." },
+    { text: "Instance block → static block → constructor" },
+    { text: "Constructor → instance block → static block" }
+  ]}
+/>
+
+<Quiz
+  question="Can you use both this() and super() in the same constructor?"
+  options={[
+    { text: "Yes — this() first, then super()" },
+    { text: "Yes — super() first, then this()" },
+    { text: "No — both must be the first statement, so only one is allowed", correct: true, explanation: "Both this() and super() must be the first statement in a constructor. Since there can only be one first statement, you can't use both. If you use this(), the chained constructor will eventually call super()." },
+    { text: "Yes — in any order" }
+  ]}
+/>
+
+<Quiz
+  question="What happens when an overridable method is called from a parent constructor?"
+  options={[
+    { text: "The parent's version is always called" },
+    { text: "The child's version runs with child fields still at defaults (null/0)", correct: true, explanation: "Dynamic dispatch applies even during construction. The child's override runs, but the child constructor hasn't completed — fields are still null/0. This often causes NullPointerException. Make constructor-called methods private or final." },
+    { text: "Compiler error — can't call methods from constructors" },
+    { text: "The child's version runs with fully initialized fields" }
+  ]}
+/>
+
+<Quiz
+  question="What is a copy constructor used for?"
+  options={[
+    { text: "To copy a class definition" },
+    { text: "To create an independent copy of an object with the same values", correct: true, explanation: "A copy constructor takes an object of the same type and creates a new object with the same field values. Unlike clone(), it's type-safe, doesn't require Cloneable, and gives you full control over deep vs shallow copying. Recommended by Effective Java." },
+    { text: "To duplicate constructors across classes" },
+    { text: "Java provides it automatically for all classes" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="oop"
+  cards={[
+    {
+      front: "When does the compiler generate a default constructor?",
+      back: "ONLY when you don't write ANY constructor. The moment you write one (even parameterized), the default disappears. You must explicitly add a no-arg constructor if you want both."
+    },
+    {
+      front: "What is constructor chaining?",
+      back: "Using this() to call another constructor in the same class, or super() to call a parent constructor. Both must be the first statement. You can't use both in the same constructor."
+    },
+    {
+      front: "What is the object initialization order?",
+      back: "Parent static → Child static (once) → Parent instance blocks → Parent constructor → Child instance blocks → Child constructor. Mnemonic: Static before Instance, Parent before Child."
+    },
+    {
+      front: "Why shouldn't you call overridable methods from constructors?",
+      back: "The subclass override runs before the subclass constructor completes. Subclass fields are still null/0, causing NPE or wrong behavior. Make constructor-called methods private or final."
+    },
+    {
+      front: "Copy constructor vs clone()?",
+      back: "Copy constructor: no Cloneable needed, type-safe, full deep copy control. clone(): requires Cloneable, returns Object (cast needed), shallow by default. Effective Java recommends copy constructors."
+    },
+    {
+      front: "What happens if parent has no no-arg constructor?",
+      back: "Every child constructor must explicitly call super(args). Otherwise compiler error: 'there is no default constructor available'. The compiler can't auto-insert super() because it doesn't exist."
+    },
+    {
+      front: "What are private constructors used for?",
+      back: "Singleton (one instance), utility classes (only static methods), factory methods (controlled creation), builder pattern. They prevent external instantiation with 'new'."
+    },
+    {
+      front: "Can a constructor have a return type?",
+      back: "No — constructors have NO return type, not even void. If you write 'void MyClass()' it becomes a regular method, not a constructor. The compiler silently generates a default constructor instead."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Default constructor vanishes** when you write any constructor. If you need both parameterized and no-arg, write both explicitly.
+
+2. **`this()` and `super()` both must be first** — you can't use both. If you don't write `super()`, the compiler inserts it. If the parent has no no-arg constructor, you must call `super(args)` explicitly.
+
+3. **Initialization order: Static → Instance → Constructor, Parent → Child** — static runs once at class loading, instance and constructor run per object creation.
+
+4. **Never call overridable methods from constructors** — the subclass override runs before the subclass is initialized, accessing null fields. Make such methods `private` or `final`.
+
+5. **Prefer copy constructors over `clone()`** — they're type-safe, don't require `Cloneable`, and give you full control over deep copying.

@@ -1,0 +1,516 @@
+---
+title: "Interfaces"
+description: "Interface declaration, multiple implementation, marker interfaces, Comparable, Comparator, Cloneable, Serializable, and @FunctionalInterface — the contracts that define Java's ecosystem"
+topic: "oop"
+order: 7
+difficulty: "intermediate"
+estimatedMinutes: 20
+tags: ["interface", "Comparable", "Comparator", "marker-interface", "FunctionalInterface", "Cloneable", "Serializable"]
+---
+
+# Interfaces
+
+Interfaces define what a class can DO — they're contracts. The Java ecosystem is built on interfaces: `Comparable` for sorting, `Serializable` for persistence, `Iterable` for for-each loops, `AutoCloseable` for try-with-resources. Interviewers test interfaces because they reveal your understanding of API design: "What's a marker interface?" "What's the difference between Comparable and Comparator?" "Why would you use @FunctionalInterface?" These questions show whether you design with interfaces or just implement them.
+
+---
+
+## Interface Declaration
+
+```java
+public interface Drawable {
+    // Abstract method (implicitly public abstract)
+    void draw();
+
+    // Default method (Java 8+)
+    default void drawWithBorder() {
+        System.out.println("Drawing border...");
+        draw();
+    }
+
+    // Static method (Java 8+)
+    static Drawable circle(double radius) {
+        return () -> System.out.println("Drawing circle r=" + radius);
+    }
+
+    // Constant (implicitly public static final)
+    String DEFAULT_COLOR = "BLACK";
+}
+```
+
+**Implicit modifiers:**
+- Methods: `public abstract` (unless `default`, `static`, or `private`)
+- Fields: `public static final` (always — you can't have instance fields)
+- Interface itself: `abstract` (always)
+
+---
+
+## Implementing Interfaces
+
+```java
+public class Circle implements Drawable, Resizable {
+    private double radius;
+
+    @Override
+    public void draw() {
+        System.out.println("Drawing circle with radius " + radius);
+    }
+
+    @Override
+    public void resize(double factor) {
+        radius *= factor;
+    }
+}
+```
+
+**Rules:**
+- Use `implements` keyword (not `extends`)
+- Must implement **all** abstract methods (or be `abstract` itself)
+- A class can implement **multiple** interfaces (unlike class inheritance)
+- An interface can `extend` multiple other interfaces
+
+```java
+// Interface extending multiple interfaces
+interface Shape extends Drawable, Resizable, Serializable {
+    double area();
+}
+```
+
+---
+
+## Multiple Interface Implementation
+
+<Playground
+  title="Multiple Interfaces — One Class, Many Capabilities"
+  description="A class can implement multiple interfaces, gaining all their contracts"
+  code={`public class Main {
+    public static void main(String[] args) {
+        SmartPhone phone = new SmartPhone();
+
+        // Same object, different capabilities
+        Camera cam = phone;        // Treat as camera
+        cam.takePhoto();
+
+        Phone p = phone;           // Treat as phone
+        p.call("Alice");
+
+        GPS gps = phone;           // Treat as GPS
+        gps.navigate("Home");
+    }
+}
+
+interface Camera { void takePhoto(); }
+interface Phone { void call(String number); }
+interface GPS { void navigate(String destination); }
+
+class SmartPhone implements Camera, Phone, GPS {
+    @Override public void takePhoto() { System.out.println("Click! Photo taken"); }
+    @Override public void call(String num) { System.out.println("Calling " + num); }
+    @Override public void navigate(String dest) { System.out.println("Navigating to " + dest); }
+}`}
+/>
+
+---
+
+## Marker Interfaces
+
+A **marker interface** has no methods — it "marks" a class as having a property:
+
+```java
+// Built-in marker interfaces
+public interface Serializable { }    // Marks: "this object can be serialized"
+public interface Cloneable { }       // Marks: "this object can be cloned"
+public interface RandomAccess { }    // Marks: "this list supports fast random access"
+```
+
+**How they work:** The JVM or framework checks `instanceof MarkerInterface` at runtime:
+
+```java
+if (obj instanceof Serializable) {
+    // OK to serialize
+} else {
+    throw new NotSerializableException();
+}
+```
+
+**Marker interfaces vs annotations:**
+
+| Feature | Marker Interface | Annotation |
+|---------|-----------------|------------|
+| Compile-time type checking | Yes (`instanceof`) | No (reflection only) |
+| Can restrict method parameters | Yes (`void save(Serializable s)`) | No |
+| Runtime check | `instanceof` | `isAnnotationPresent()` |
+| Modern preference | Declining | Growing |
+
+<Callout type="info" title="Modern Java">
+New marker-like behavior uses annotations (`@Entity`, `@Service`, `@Retention`) rather than marker interfaces. But `Serializable` and `Cloneable` remain as interfaces for backwards compatibility.
+</Callout>
+
+---
+
+## Comparable Interface
+
+`Comparable<T>` defines **natural ordering** for a class — used by `Collections.sort()`, `Arrays.sort()`, `TreeSet`, `TreeMap`:
+
+```java
+public class Employee implements Comparable<Employee> {
+    String name;
+    double salary;
+
+    @Override
+    public int compareTo(Employee other) {
+        // Returns: negative (this < other), 0 (equal), positive (this > other)
+        return Double.compare(this.salary, other.salary);
+    }
+}
+
+// Now you can sort
+List<Employee> employees = new ArrayList<>();
+Collections.sort(employees);           // Uses compareTo()
+employees.stream().sorted();           // Also uses compareTo()
+TreeSet<Employee> sorted = new TreeSet<>(employees);  // Sorted automatically
+```
+
+**`compareTo()` contract:**
+- Must be consistent with `equals()` — if `a.compareTo(b) == 0`, ideally `a.equals(b)` should be `true`
+- Transitive: if `a > b` and `b > c`, then `a > c`
+- Symmetric: if `a.compareTo(b) > 0`, then `b.compareTo(a) < 0`
+
+---
+
+## Comparator Interface
+
+`Comparator<T>` defines **custom ordering** — separate from the class itself:
+
+<Playground
+  title="Comparator — Flexible Sorting"
+  description="Sort the same list in different ways without modifying the class"
+  code={`import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        List<String> names = new ArrayList<>(List.of("Charlie", "Alice", "Bob", "Dave"));
+
+        // Natural ordering (String's compareTo)
+        Collections.sort(names);
+        System.out.println("Natural: " + names);
+
+        // By length
+        names.sort(Comparator.comparingInt(String::length));
+        System.out.println("By length: " + names);
+
+        // By length, then alphabetically
+        names.sort(Comparator.comparingInt(String::length)
+                             .thenComparing(Comparator.naturalOrder()));
+        System.out.println("Length+alpha: " + names);
+
+        // Reverse
+        names.sort(Comparator.reverseOrder());
+        System.out.println("Reverse: " + names);
+
+        // Null-safe
+        List<String> withNulls = new ArrayList<>(Arrays.asList("B", null, "A", null));
+        withNulls.sort(Comparator.nullsFirst(Comparator.naturalOrder()));
+        System.out.println("Nulls first: " + withNulls);
+    }
+}`}
+/>
+
+### Comparable vs Comparator
+
+| Feature | `Comparable<T>` | `Comparator<T>` |
+|---------|----------------|-----------------|
+| Package | `java.lang` | `java.util` |
+| Method | `compareTo(T o)` | `compare(T o1, T o2)` |
+| Where | Inside the class | Outside the class |
+| Ordering | Natural (single) | Custom (multiple) |
+| Modifies class | Yes | No |
+| Lambda-friendly | No (instance method) | Yes (`(a,b) -> ...`) |
+| Use when | One default sort order | Multiple sort options |
+
+<Callout type="tip" title="Interview Tip">
+"Should I implement Comparable or use Comparator?" — Implement `Comparable` when there's ONE obvious natural ordering (alphabetical for String, chronological for Date). Use `Comparator` when you need MULTIPLE sort orders or can't modify the class. In modern Java, `Comparator.comparing()` with method references is the cleanest approach.
+</Callout>
+
+---
+
+## Cloneable Interface
+
+A marker interface that enables `Object.clone()`:
+
+```java
+public class Person implements Cloneable {
+    String name;
+    List<String> hobbies;
+
+    @Override
+    public Person clone() {
+        try {
+            Person copy = (Person) super.clone();      // Shallow copy
+            copy.hobbies = new ArrayList<>(hobbies);   // Deep copy mutable field
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError();  // Should never happen if Cloneable
+        }
+    }
+}
+```
+
+**Problems with Cloneable:**
+- Doesn't declare `clone()` — the method is on `Object`
+- Returns `Object` — requires casting
+- `CloneNotSupportedException` is checked — messy to handle
+- Default is shallow copy — easy to get wrong
+- **Effective Java recommends copy constructors instead**
+
+---
+
+## Serializable Interface
+
+Enables converting an object to a byte stream (and back):
+
+```java
+import java.io.*;
+
+public class User implements Serializable {
+    private static final long serialVersionUID = 1L;  // Version control
+
+    private String name;
+    private transient String password;  // Excluded from serialization
+
+    // Serialize
+    ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream("user.dat"));
+    out.writeObject(user);
+
+    // Deserialize
+    ObjectInputStream in = new ObjectInputStream(new FileInputStream("user.dat"));
+    User loaded = (User) in.readObject();
+}
+```
+
+**`serialVersionUID`:**
+- A version number for the serialized form
+- If the class changes and the UID doesn't match, deserialization fails with `InvalidClassException`
+- Always declare it explicitly — auto-generated UIDs change with any class modification
+
+---
+
+## @FunctionalInterface
+
+Marks an interface as having **exactly one abstract method** — making it a valid lambda target:
+
+```java
+@FunctionalInterface
+public interface Transformer<T, R> {
+    R transform(T input);           // The single abstract method
+
+    // These don't count toward the "one abstract method" limit:
+    default Transformer<T, R> andThen(Transformer<R, R> after) {
+        return input -> after.transform(this.transform(input));
+    }
+
+    static <T> Transformer<T, T> identity() {
+        return input -> input;
+    }
+}
+
+// Lambda usage
+Transformer<String, Integer> toLength = s -> s.length();
+Transformer<String, Integer> toLength2 = String::length;  // Method reference
+
+System.out.println(toLength.transform("hello"));  // 5
+```
+
+**Built-in functional interfaces (java.util.function):**
+
+| Interface | Method | Signature | Example |
+|-----------|--------|-----------|---------|
+| `Predicate<T>` | `test` | `T → boolean` | `s -> s.isEmpty()` |
+| `Function<T,R>` | `apply` | `T → R` | `s -> s.length()` |
+| `Consumer<T>` | `accept` | `T → void` | `s -> System.out.println(s)` |
+| `Supplier<T>` | `get` | `() → T` | `() -> new ArrayList<>()` |
+| `UnaryOperator<T>` | `apply` | `T → T` | `s -> s.toUpperCase()` |
+| `BinaryOperator<T>` | `apply` | `(T,T) → T` | `(a,b) -> a + b` |
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Thinking interfaces can have instance fields**
+```java
+interface MyInterface {
+    int count = 0;         // This is public static final — NOT instance field
+    // count++;             // Error — final can't be modified
+}
+```
+
+**2. Forgetting that Comparable.compareTo must be consistent with equals**
+```java
+// If a.compareTo(b) == 0 but !a.equals(b), TreeSet treats them as equal
+// and discards one — even though they're different objects
+```
+
+**3. Not declaring serialVersionUID**
+```java
+class User implements Serializable {
+    // Missing serialVersionUID — auto-generated one changes with ANY class change
+    // Deserialization of old data will fail after adding a field
+}
+```
+
+**4. @FunctionalInterface with two abstract methods**
+```java
+@FunctionalInterface
+interface Bad {
+    void method1();
+    void method2();    // Compiler error — more than one abstract method
+}
+```
+
+---
+
+## Comparisons
+
+| Interface | Purpose | Key Method | Category |
+|-----------|---------|------------|----------|
+| `Comparable<T>` | Natural ordering | `compareTo(T)` | Sorting |
+| `Comparator<T>` | Custom ordering | `compare(T,T)` | Sorting |
+| `Serializable` | Byte stream conversion | None (marker) | Persistence |
+| `Cloneable` | Object copying | None (marker) | Copying |
+| `Iterable<T>` | For-each loop support | `iterator()` | Iteration |
+| `AutoCloseable` | Try-with-resources | `close()` | Resource management |
+| `Runnable` | Thread execution | `run()` | Concurrency |
+| `Callable<V>` | Thread with return value | `call()` | Concurrency |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What's the difference between Comparable and Comparator?"**
+
+> `Comparable` defines natural ordering inside the class (`compareTo()`). `Comparator` defines custom ordering outside the class (`compare()`). Use Comparable when there's one obvious sort order. Use Comparator when you need multiple sort options or can't modify the class. Modern Java's `Comparator.comparing()` with method references is the cleanest approach.
+
+**Q2: "What is a marker interface?"**
+
+> An interface with no methods that "marks" a class as having a property. `Serializable` marks objects that can be serialized. `Cloneable` enables `clone()`. The JVM checks `instanceof` at runtime. Modern Java prefers annotations for this purpose, but the legacy marker interfaces remain.
+
+**Q3: "What is a functional interface?"**
+
+> An interface with exactly one abstract method. It can have any number of default, static, and private methods. Annotated with `@FunctionalInterface` for compiler validation. It's the target type for lambda expressions: `Runnable r = () -> System.out.println("hello");`.
+
+**Q4: "Why should you declare serialVersionUID?"**
+
+> Without it, Java auto-generates one based on class structure. Any class change (adding a field, method, etc.) changes the generated UID, making old serialized data unreadable — `InvalidClassException`. Declaring it explicitly lets you control version compatibility.
+
+**Q5: "Can an interface extend another interface?"**
+
+> Yes, using `extends` (not `implements`). An interface can extend multiple other interfaces: `interface C extends A, B {}`. This is the only form of multiple inheritance for type hierarchies in Java.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What makes Comparable different from Comparator?"
+  options={[
+    { text: "Comparable is faster" },
+    { text: "Comparable defines ordering INSIDE the class, Comparator defines it OUTSIDE", correct: true, explanation: "Comparable.compareTo() is implemented in the class being compared — it defines one natural ordering. Comparator.compare() is a separate class/lambda — it defines custom ordering without modifying the original class. You can have many Comparators but only one Comparable." },
+    { text: "Comparator is deprecated" },
+    { text: "Comparable supports multiple sort orders" }
+  ]}
+/>
+
+<Quiz
+  question="How many abstract methods can a @FunctionalInterface have?"
+  options={[
+    { text: "Any number" },
+    { text: "Exactly one", correct: true, explanation: "@FunctionalInterface enforces exactly ONE abstract method. Default, static, and private methods don't count. Having zero or more than one abstract method is a compiler error. This single abstract method is what a lambda expression implements." },
+    { text: "Zero (it's a marker)" },
+    { text: "At most two" }
+  ]}
+/>
+
+<Quiz
+  question="What is serialVersionUID used for?"
+  options={[
+    { text: "To track how many times an object has been serialized" },
+    { text: "To verify class version compatibility during deserialization", correct: true, explanation: "serialVersionUID is a version number. During deserialization, the JVM compares the UID in the byte stream with the current class's UID. If they don't match, it throws InvalidClassException. Declare it explicitly to control compatibility." },
+    { text: "To encrypt the serialized data" },
+    { text: "To limit the number of serializable fields" }
+  ]}
+/>
+
+<Quiz
+  question="Can an interface extend multiple other interfaces?"
+  options={[
+    { text: "No — Java doesn't support multiple inheritance" },
+    { text: "Yes — using 'extends A, B'", correct: true, explanation: "Interfaces CAN extend multiple other interfaces. The restriction on multiple inheritance applies only to CLASSES. 'interface C extends A, B' is valid. This is how Java achieves multiple type inheritance while avoiding the diamond problem for state." },
+    { text: "Yes — using 'implements A, B'" },
+    { text: "Only if they're in the same package" }
+  ]}
+/>
+
+<Quiz
+  question="What does Cloneable actually declare?"
+  options={[
+    { text: "The clone() method" },
+    { text: "Nothing — it's a marker interface with no methods", correct: true, explanation: "Cloneable declares NO methods. clone() is defined in Object. Cloneable just signals to Object.clone() that it's OK to perform a field-by-field copy. Without Cloneable, clone() throws CloneNotSupportedException. This is considered a flawed design." },
+    { text: "The copy() and deepCopy() methods" },
+    { text: "The equals() and hashCode() methods" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="oop"
+  cards={[
+    {
+      front: "Comparable vs Comparator — when to use which?",
+      back: "Comparable: ONE natural ordering, inside the class (compareTo). Comparator: MULTIPLE custom orderings, outside the class (compare). Use Comparator.comparing() with method references in modern Java."
+    },
+    {
+      front: "What is a marker interface?",
+      back: "An interface with no methods — marks a class as having a property. Serializable, Cloneable, RandomAccess are examples. JVM checks instanceof at runtime. Modern Java prefers annotations."
+    },
+    {
+      front: "What is a functional interface?",
+      back: "Interface with exactly ONE abstract method. Can have default/static/private methods. @FunctionalInterface annotation enforces this. Target for lambdas: Predicate, Function, Consumer, Supplier."
+    },
+    {
+      front: "What does serialVersionUID do?",
+      back: "Version control for serialized objects. JVM compares UIDs during deserialization — mismatch throws InvalidClassException. Auto-generated UID changes with any class change. Always declare explicitly."
+    },
+    {
+      front: "Can interfaces extend multiple interfaces?",
+      back: "Yes — 'interface C extends A, B' is valid. Multiple inheritance restriction applies only to classes, not interfaces. This is how Java supports multiple type inheritance."
+    },
+    {
+      front: "Why is Cloneable considered broken?",
+      back: "It's a marker interface that doesn't declare clone(). clone() is on Object. Default is shallow copy. Returns Object (needs cast). Throws checked exception. Effective Java recommends copy constructors instead."
+    },
+    {
+      front: "Name 4 built-in functional interfaces",
+      back: "Predicate<T> (T→boolean), Function<T,R> (T→R), Consumer<T> (T→void), Supplier<T> (()→T). Plus BiFunction, UnaryOperator, BinaryOperator, and primitive variants."
+    },
+    {
+      front: "What are interface fields implicitly?",
+      back: "public static final — always. You can't have instance fields. You can't change them (they're final). They're constants, not variables."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Comparable = one natural ordering inside the class; Comparator = custom orderings outside** — use `Comparator.comparing()` with method references for clean modern code.
+
+2. **Marker interfaces (Serializable, Cloneable) mark capabilities without declaring methods** — the JVM checks `instanceof` at runtime. Modern Java prefers annotations.
+
+3. **@FunctionalInterface = exactly one abstract method** — the target for lambda expressions. Default/static/private methods don't count toward the limit.
+
+4. **Always declare `serialVersionUID` explicitly** — auto-generated UIDs change with any class modification, breaking deserialization of old data.
+
+5. **Interfaces can extend multiple interfaces** — `interface C extends A, B` is valid. Multiple inheritance restriction applies only to classes.

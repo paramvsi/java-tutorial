@@ -1,0 +1,483 @@
+/* ================================================================
+   JAVA INTERVIEW PREP — MERGED DESIGN SYSTEM
+   Light-first theme with 25 topic colors + dark enhancement
+   Tailwind CSS v4
+   ================================================================ */
+
+@import "tailwindcss";
+@plugin "tailwindcss-animate";
+
+/* ============================================
+   TAILWIND v4 @theme
+   ============================================ */
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-card: var(--card-bg);
+  --color-card-foreground: var(--card-fg);
+  --color-border: var(--border-color);
+  --color-muted: var(--muted-bg);
+  --color-muted-foreground: var(--muted-fg);
+
+  --color-success: #10B981;
+  --color-success-light: #D1FAE5;
+  --color-warning: #F59E0B;
+  --color-warning-light: #FEF3C7;
+  --color-error: #EF4444;
+  --color-error-light: #FEE2E2;
+  --color-info: #3B82F6;
+  --color-info-light: #DBEAFE;
+
+  --color-topic: var(--topic-primary);
+  --color-topic-light: var(--topic-light);
+  --color-topic-dark: var(--topic-dark);
+  --color-topic-text: var(--topic-text);
+
+  --font-sans: 'Geist', 'Inter', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  --font-display: 'Cal Sans', 'Geist', system-ui, sans-serif;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 24px;
+
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-bounce: cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+
+/* ============================================
+   LIGHT MODE (DEFAULT)
+   ============================================ */
+:root {
+  --bg: #FFFFFF;
+  --fg: #18181B;
+  --card-bg: #FFFFFF;
+  --card-fg: #18181B;
+  --border-color: #E4E4E7;
+  --muted-bg: #F4F4F5;
+  --muted-fg: #71717A;
+  --surface: #F8F9FB;
+
+  /* Default topic color (Core Java) */
+  --topic-primary: #1565C0;
+  --topic-light: #E3F2FD;
+  --topic-dark: #0D47A1;
+  --topic-text: #0D47A1;
+
+  /* Gray scale */
+  --gray-50: #FAFAFA;
+  --gray-100: #F4F4F5;
+  --gray-200: #E4E4E7;
+  --gray-300: #D4D4D8;
+  --gray-400: #A1A1AA;
+  --gray-500: #71717A;
+  --gray-600: #52525B;
+  --gray-700: #3F3F46;
+  --gray-800: #27272A;
+  --gray-900: #18181B;
+  --gray-950: #09090B;
+
+  /* Code block background */
+  --code-bg: #1E1E2E;
+  --code-header-bg: #181825;
+}
+
+/* ============================================
+   DARK MODE
+   ============================================ */
+.dark, [data-theme="dark"] {
+  --bg: #09090B;
+  --fg: #FAFAFA;
+  --card-bg: #18181B;
+  --card-fg: #F4F4F5;
+  --border-color: #3F3F46;
+  --muted-bg: #27272A;
+  --muted-fg: #A1A1AA;
+  --surface: #18181B;
+
+  --gray-50: #18181B;
+  --gray-100: #27272A;
+  --gray-200: #3F3F46;
+  --gray-300: #52525B;
+  --gray-400: #71717A;
+  --gray-500: #A1A1AA;
+  --gray-600: #D4D4D8;
+  --gray-700: #E4E4E7;
+  --gray-800: #F4F4F5;
+  --gray-900: #FAFAFA;
+  --gray-950: #FFFFFF;
+
+  --code-bg: #0D0D0D;
+  --code-header-bg: #111111;
+}
+
+/* ============================================
+   TOPIC COLOR CLASSES (25 topics)
+   ============================================ */
+
+/* Core Java Family (Blue) */
+.topic-core-java       { --topic-primary: #1565C0; --topic-light: #E3F2FD; --topic-dark: #0D47A1; --topic-text: #0D47A1; }
+.topic-oop             { --topic-primary: #3949AB; --topic-light: #E8EAF6; --topic-dark: #283593; --topic-text: #1A237E; }
+.topic-exceptions      { --topic-primary: #0288D1; --topic-light: #E1F5FE; --topic-dark: #01579B; --topic-text: #01579B; }
+
+/* Collections Family (Purple/Pink) */
+.topic-collections     { --topic-primary: #7B1FA2; --topic-light: #F3E5F5; --topic-dark: #6A1B9A; --topic-text: #4A148C; }
+.topic-generics        { --topic-primary: #512DA8; --topic-light: #EDE7F6; --topic-dark: #4527A0; --topic-text: #311B92; }
+.topic-functional      { --topic-primary: #C2185B; --topic-light: #FCE4EC; --topic-dark: #AD1457; --topic-text: #880E4F; }
+.topic-streams         { --topic-primary: #AD1457; --topic-light: #F8BBD9; --topic-dark: #880E4F; --topic-text: #880E4F; }
+
+/* Concurrency Family (Orange/Amber) */
+.topic-multithreading  { --topic-primary: #E65100; --topic-light: #FFF3E0; --topic-dark: #BF360C; --topic-text: #BF360C; }
+.topic-io              { --topic-primary: #BF360C; --topic-light: #FBE9E7; --topic-dark: #8D2608; --topic-text: #8D2608; }
+.topic-datetime        { --topic-primary: #FF8F00; --topic-light: #FFECB3; --topic-dark: #E65100; --topic-text: #E65100; }
+
+/* Advanced Java Family (Red/Brown) */
+.topic-reflection      { --topic-primary: #C62828; --topic-light: #FFEBEE; --topic-dark: #B71C1C; --topic-text: #B71C1C; }
+.topic-annotations     { --topic-primary: #5D4037; --topic-light: #EFEBE9; --topic-dark: #4E342E; --topic-text: #3E2723; }
+.topic-memory          { --topic-primary: #B71C1C; --topic-light: #FFCDD2; --topic-dark: #8B1515; --topic-text: #8B1515; }
+.topic-jvm             { --topic-primary: #4E342E; --topic-light: #D7CCC8; --topic-dark: #3E2723; --topic-text: #3E2723; }
+
+/* Spring Family (Green) */
+.topic-spring-core     { --topic-primary: #2E7D32; --topic-light: #E8F5E9; --topic-dark: #1B5E20; --topic-text: #1B5E20; }
+.topic-spring-boot     { --topic-primary: #388E3C; --topic-light: #C8E6C9; --topic-dark: #2E7D32; --topic-text: #1B5E20; }
+.topic-security        { --topic-primary: #689F38; --topic-light: #DCEDC8; --topic-dark: #558B2F; --topic-text: #33691E; }
+.topic-databases       { --topic-primary: #558B2F; --topic-light: #F1F8E9; --topic-dark: #33691E; --topic-text: #33691E; }
+
+/* Architecture Family (Teal/Cyan) */
+.topic-microservices   { --topic-primary: #00838F; --topic-light: #E0F7FA; --topic-dark: #006064; --topic-text: #006064; }
+.topic-design-patterns { --topic-primary: #00695C; --topic-light: #E0F2F1; --topic-dark: #004D40; --topic-text: #004D40; }
+.topic-messaging       { --topic-primary: #00796B; --topic-light: #B2DFDB; --topic-dark: #00695C; --topic-text: #004D40; }
+
+/* DevOps Family (Gray/Slate) */
+.topic-cloud-devops    { --topic-primary: #455A64; --topic-light: #ECEFF1; --topic-dark: #37474F; --topic-text: #263238; }
+.topic-cicd            { --topic-primary: #37474F; --topic-light: #CFD8DC; --topic-dark: #263238; --topic-text: #263238; }
+.topic-testing         { --topic-primary: #616161; --topic-light: #F5F5F5; --topic-dark: #424242; --topic-text: #212121; }
+.topic-modern-java     { --topic-primary: #F9A825; --topic-light: #FFF8E1; --topic-dark: #F57F17; --topic-text: #E65100; }
+
+/* Dark mode topic adjustments */
+.dark [class*="topic-"] {
+  --topic-light: color-mix(in srgb, var(--topic-primary) 15%, #18181B);
+  --topic-text: color-mix(in srgb, var(--topic-primary) 80%, white);
+}
+
+/* ============================================
+   BASE STYLES
+   ============================================ */
+@layer base {
+  * {
+    border-color: var(--border-color);
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    color: var(--gray-900);
+    line-height: 1.3;
+  }
+
+  h1 { font-size: 2.25rem; font-weight: 700; letter-spacing: -0.02em; }
+  h2 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.01em; margin-top: 2.5rem; }
+  h3 { font-size: 1.375rem; font-weight: 600; margin-top: 2rem; }
+  h4 { font-size: 1.125rem; font-weight: 600; margin-top: 1.5rem; }
+
+  p { line-height: 1.7; color: var(--gray-600); margin-bottom: 1.25rem; }
+
+  strong { color: var(--gray-900); font-weight: 600; }
+
+  a { color: var(--topic-primary); text-decoration: none; transition: color 150ms; }
+  a:hover { color: var(--topic-dark); text-decoration: underline; }
+
+  code:not(pre code) {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    padding: 0.15em 0.4em;
+    background: var(--muted-bg);
+    border-radius: 4px;
+    color: var(--gray-800);
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--gray-300); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--gray-400); }
+}
+
+/* ============================================
+   COMPONENTS
+   ============================================ */
+@layer components {
+  /* Callout variants */
+  .callout {
+    display: flex;
+    gap: 0.75rem;
+    padding: 1rem;
+    border-radius: 12px;
+    margin: 1.5rem 0;
+    border-left: 4px solid;
+  }
+
+  .callout-info    { background: var(--color-info-light); border-color: var(--color-info); }
+  .callout-warning { background: var(--color-warning-light); border-color: var(--color-warning); }
+  .callout-success { background: var(--color-success-light); border-color: var(--color-success); }
+  .callout-error   { background: var(--color-error-light); border-color: var(--color-error); }
+  .callout-tip {
+    background: linear-gradient(135deg, var(--topic-light) 0%, var(--bg) 100%);
+    border-color: var(--topic-primary);
+    border: 1px solid var(--topic-primary);
+    border-left: 4px solid var(--topic-primary);
+  }
+
+  .dark .callout-info    { background: rgba(59, 130, 246, 0.12); }
+  .dark .callout-warning { background: rgba(245, 158, 11, 0.12); }
+  .dark .callout-success { background: rgba(16, 185, 129, 0.12); }
+  .dark .callout-error   { background: rgba(239, 68, 68, 0.12); }
+
+  /* Badge variants */
+  .badge-beginner     { background: #D1FAE5; color: #065F46; }
+  .badge-intermediate { background: #FEF3C7; color: #92400E; }
+  .badge-advanced     { background: #FEE2E2; color: #991B1B; }
+  .badge-topic        { background: var(--topic-light); color: var(--topic-text); }
+
+  /* Code blocks */
+  .code-block {
+    position: relative;
+    margin: 1.5rem 0;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--code-bg);
+    border: 1px solid var(--gray-200);
+  }
+
+  .dark .code-block { border-color: var(--gray-200); }
+
+  /* Glass effect (from files/ — for cards and hero sections) */
+  .glass {
+    background: linear-gradient(135deg, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0.4) 100%);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.3);
+  }
+
+  .dark .glass {
+    background: linear-gradient(135deg, rgba(30,35,43,0.8) 0%, rgba(13,17,23,0.6) 100%);
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+}
+
+/* ============================================
+   UTILITIES
+   ============================================ */
+@layer utilities {
+  .text-gradient {
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .text-topic       { color: var(--topic-primary); }
+  .text-topic-dark  { color: var(--topic-dark); }
+  .bg-topic         { background: var(--topic-primary); }
+  .bg-topic-light   { background: var(--topic-light); }
+  .border-topic     { border-color: var(--topic-primary); }
+
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+/* ============================================
+   ANIMATIONS (merged from files/)
+   ============================================ */
+@keyframes shimmer {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes glow-pulse {
+  0%, 100% { box-shadow: 0 0 20px color-mix(in srgb, var(--topic-primary) 30%, transparent); }
+  50% { box-shadow: 0 0 40px color-mix(in srgb, var(--topic-primary) 50%, transparent); }
+}
+
+/* ============================================
+   FOCUS & ACCESSIBILITY
+   ============================================ */
+:focus-visible {
+  outline: 2px solid var(--topic-primary);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ============================================
+   PROSE / MDX CONTENT AREA
+   ============================================ */
+.prose {
+  max-width: 720px;
+  color: var(--gray-600);
+  line-height: 1.75;
+}
+
+.prose h2 {
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.prose h2 + h3 { margin-top: 1.5rem; }
+
+.prose ul, .prose ol {
+  padding-left: 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.prose li { margin-bottom: 0.5rem; }
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+  font-size: 0.875rem;
+}
+
+.prose th {
+  text-align: left;
+  padding: 0.75rem 1rem;
+  background: var(--topic-light);
+  color: var(--topic-text);
+  border-bottom: 2px solid var(--topic-primary);
+  font-weight: 600;
+}
+
+.prose td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.prose tr:hover td { background: var(--muted-bg); }
+
+.prose blockquote {
+  border-left: 4px solid var(--topic-primary);
+  padding-left: 1rem;
+  margin: 1.5rem 0;
+  color: var(--gray-500);
+  font-style: italic;
+}
+
+.prose img { border-radius: 12px; margin: 1.5rem 0; }
+
+/* Rehype pretty code — dual theme (light + dark) */
+.prose pre {
+  margin: 0;
+  padding: 1rem;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.7;
+  tab-size: 2;
+}
+
+.prose [data-rehype-pretty-code-figure] {
+  margin: 1.5rem 0;
+}
+
+.prose [data-rehype-pretty-code-figure] pre {
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+}
+
+/* Light mode: use --shiki-light colors */
+[data-rehype-pretty-code-figure] code[data-theme*="github"],
+[data-rehype-pretty-code-figure] code[data-theme*="github"] span {
+  color: var(--shiki-light) !important;
+  background-color: var(--shiki-light-bg) !important;
+}
+
+/* Dark mode: use --shiki-dark colors */
+html.dark [data-rehype-pretty-code-figure] code[data-theme*="github"],
+html.dark [data-rehype-pretty-code-figure] code[data-theme*="github"] span {
+  color: var(--shiki-dark) !important;
+  background-color: var(--shiki-dark-bg) !important;
+}
+
+/* Pre background */
+[data-rehype-pretty-code-figure] pre {
+  background-color: var(--shiki-light-bg, #fff) !important;
+}
+
+html.dark [data-rehype-pretty-code-figure] pre {
+  background-color: var(--shiki-dark-bg, #24292e) !important;
+}
+
+.prose [data-rehype-pretty-code-title] {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--gray-500);
+  background: var(--muted-bg);
+  border-radius: 12px 12px 0 0;
+  border: 1px solid var(--border-color);
+  border-bottom: none;
+}
+
+.prose [data-highlighted-line] {
+  background: rgba(0, 0, 0, 0.04);
+  border-left: 3px solid var(--topic-primary);
+  margin: 0 -1rem;
+  padding: 0 calc(1rem - 3px);
+}
+
+html.dark .prose [data-highlighted-line] {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.prose [data-line-numbers] {
+  counter-reset: line;
+}
+
+.prose [data-line-numbers] [data-line]::before {
+  counter-increment: line;
+  content: counter(line);
+  display: inline-block;
+  width: 1rem;
+  margin-right: 1rem;
+  text-align: right;
+  color: var(--gray-500);
+  opacity: 0.5;
+}

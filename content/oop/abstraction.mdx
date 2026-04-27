@@ -1,0 +1,497 @@
+---
+title: "Abstraction"
+description: "Abstract classes, abstract methods, interfaces vs abstract classes, default/static/private interface methods, sealed classes, and permits — hiding complexity while exposing contracts"
+topic: "oop"
+order: 6
+difficulty: "intermediate"
+estimatedMinutes: 22
+tags: ["abstraction", "abstract-class", "interface", "default-methods", "sealed-classes", "permits"]
+---
+
+# Abstraction
+
+Abstraction is hiding implementation complexity and showing only the essential features. The interview questions here are about **design decisions**: "When do you use an abstract class vs an interface?" "What are default methods and why were they added?" "What are sealed classes?" These aren't syntax questions — they test whether you can design extensible systems. Modern Java (8-21) has fundamentally changed the answer to "interface vs abstract class" — if you're still giving the Java 7 answer, you're outdated.
+
+---
+
+## Abstract Classes
+
+An abstract class **cannot be instantiated** and may contain abstract methods (methods without a body):
+
+<Playground
+  title="Abstract Class — Template Method Pattern"
+  description="Abstract classes define a skeleton; subclasses fill in the gaps"
+  code={`public class Main {
+    public static void main(String[] args) {
+        Report pdf = new PdfReport();
+        pdf.generate();
+        // Output:
+        // Fetching data from database...
+        // Formatting as PDF
+        // Sending via email...
+
+        System.out.println("---");
+
+        Report excel = new ExcelReport();
+        excel.generate();
+    }
+}
+
+abstract class Report {
+    // Template method — defines the algorithm skeleton
+    public final void generate() {
+        fetchData();       // Concrete — shared logic
+        formatReport();    // Abstract — each subclass implements differently
+        deliver();         // Concrete — shared logic
+    }
+
+    private void fetchData() {
+        System.out.println("Fetching data from database...");
+    }
+
+    // Abstract — subclass MUST implement
+    protected abstract void formatReport();
+
+    private void deliver() {
+        System.out.println("Sending via email...");
+    }
+}
+
+class PdfReport extends Report {
+    @Override
+    protected void formatReport() {
+        System.out.println("Formatting as PDF");
+    }
+}
+
+class ExcelReport extends Report {
+    @Override
+    protected void formatReport() {
+        System.out.println("Formatting as Excel spreadsheet");
+    }
+}`}
+/>
+
+**Abstract class rules:**
+- Declared with `abstract` keyword
+- **Cannot be instantiated** — `new AbstractClass()` is a compiler error
+- Can have abstract methods (no body) AND concrete methods (with body)
+- Can have constructors (called by subclasses via `super()`)
+- Can have fields (instance and static), including `private` ones
+- A subclass **must implement all abstract methods** unless it's also abstract
+- Can have `static` methods, `final` methods, even `main()`
+
+---
+
+## Interfaces
+
+An interface defines a **contract** — what methods a class must implement:
+
+```java
+public interface Sortable {
+    // Abstract method (implicitly public abstract)
+    int compareTo(Object other);
+
+    // Default method (Java 8+) — provides implementation
+    default boolean isGreaterThan(Object other) {
+        return compareTo(other) > 0;
+    }
+
+    // Static method (Java 8+) — utility method on the interface
+    static Sortable empty() {
+        return other -> 0;
+    }
+
+    // Private method (Java 9+) — shared helper for defaults
+    private boolean isValid(Object obj) {
+        return obj != null;
+    }
+
+    // Constant (implicitly public static final)
+    int MAX_ELEMENTS = 1000;
+}
+```
+
+### Interface Method Evolution
+
+| Java Version | What Interfaces Can Have |
+|-------------|-------------------------|
+| Java 1.0-7 | Abstract methods only + constants |
+| Java 8 | + `default` methods, `static` methods |
+| Java 9 | + `private` methods, `private static` methods |
+| Java 16+ | Can be implemented by `record` types |
+
+---
+
+## Interface vs Abstract Class
+
+This is the **#1 most asked OOP design question**:
+
+| Feature | Abstract Class | Interface |
+|---------|---------------|-----------|
+| Instantiate | No | No |
+| Constructors | Yes | No |
+| Fields | Instance + static (any type) | Only `public static final` constants |
+| Methods | Abstract + concrete | Abstract + default + static + private |
+| Access modifiers | Any | Methods are `public` (abstract/default) or `private` |
+| Inheritance | Single (extends one) | Multiple (implements many) |
+| State | Can hold state (instance fields) | Stateless (no instance fields) |
+| Constructor | Called via super() | Not applicable |
+| Use when | Shared state/code among related classes | Defining a capability/contract |
+
+### When to Use Which
+
+```
+USE ABSTRACT CLASS when:
+├── Classes share STATE (common fields)
+├── Classes share CODE (complex shared methods)
+├── You need constructors
+├── You want to control extensibility (protected methods)
+└── Example: HttpServlet, AbstractList, AbstractMap
+
+USE INTERFACE when:
+├── Unrelated classes share a CAPABILITY
+├── You want multiple inheritance of type
+├── You're defining a contract/API
+├── You want loose coupling
+└── Example: Comparable, Serializable, Runnable, AutoCloseable
+```
+
+<Callout type="tip" title="Interview Tip">
+The modern answer: "Start with an interface. Only use an abstract class when you need shared state (instance fields) or constructors. Since Java 8, interfaces can have default methods with implementation, so the old reason ('interfaces can't have method bodies') is obsolete. The primary remaining difference is that abstract classes can have state and constructors."
+</Callout>
+
+---
+
+## Default Methods (Java 8+)
+
+Default methods were added to allow interface evolution without breaking existing implementations:
+
+```java
+// Before Java 8: adding a method to an interface BREAKS all implementations
+// After Java 8: default methods provide a fallback
+
+public interface Collection<E> {
+    // Existing abstract methods...
+
+    // New method with default implementation — doesn't break ArrayList, HashSet, etc.
+    default Stream<E> stream() {
+        return StreamSupport.stream(spliterator(), false);
+    }
+}
+```
+
+**Why they exist:** The `Stream` API (Java 8) needed methods like `stream()` on `Collection`. Adding an abstract method would break every existing Collection implementation. Default methods solved this by providing backwards-compatible additions.
+
+### Diamond Problem with Default Methods
+
+```java
+interface A { default void hello() { System.out.println("A"); } }
+interface B { default void hello() { System.out.println("B"); } }
+
+class C implements A, B {
+    @Override
+    public void hello() {
+        A.super.hello();    // Must explicitly resolve — compiler error if you don't
+        // or B.super.hello();
+        // or provide your own implementation
+    }
+}
+```
+
+**Resolution rules:**
+1. Class methods win over interface default methods
+2. More specific interface wins (sub-interface over super-interface)
+3. If still ambiguous, the class must override and resolve explicitly
+
+---
+
+## Static Methods in Interfaces (Java 8+)
+
+Interface static methods are utility methods that belong to the interface:
+
+```java
+public interface Validator<T> {
+    boolean validate(T value);
+
+    // Factory method
+    static <T> Validator<T> notNull() {
+        return value -> value != null;
+    }
+
+    // Combine validators
+    static <T> Validator<T> and(Validator<T>... validators) {
+        return value -> {
+            for (Validator<T> v : validators) {
+                if (!v.validate(value)) return false;
+            }
+            return true;
+        };
+    }
+}
+
+// Usage
+Validator<String> validator = Validator.and(
+    Validator.notNull(),
+    s -> s.length() > 3
+);
+```
+
+**Key difference from abstract class static methods:** Interface static methods are **not inherited** by implementing classes. You must call them on the interface: `Validator.notNull()`, not `MyClass.notNull()`.
+
+---
+
+## Private Methods in Interfaces (Java 9+)
+
+Private methods let default methods share code without exposing it:
+
+```java
+public interface Logger {
+    default void logInfo(String msg) {
+        log("INFO", msg);       // Shared logic
+    }
+
+    default void logError(String msg) {
+        log("ERROR", msg);      // Same shared logic
+    }
+
+    // Private — not visible to implementing classes
+    private void log(String level, String msg) {
+        System.out.println("[" + level + "] " + msg);
+    }
+
+    // Private static — shared between static methods
+    private static String timestamp() {
+        return java.time.LocalTime.now().toString();
+    }
+}
+```
+
+---
+
+## Sealed Classes (Java 17+)
+
+Sealed classes **restrict which classes can extend them**:
+
+```java
+// Only Circle, Rectangle, and Triangle can extend Shape
+public sealed class Shape permits Circle, Rectangle, Triangle {
+    abstract double area();
+}
+
+// Must be final, sealed, or non-sealed
+public final class Circle extends Shape {
+    double radius;
+    @Override double area() { return Math.PI * radius * radius; }
+}
+
+public final class Rectangle extends Shape {
+    double width, height;
+    @Override double area() { return width * height; }
+}
+
+public non-sealed class Triangle extends Shape {
+    double base, height;
+    @Override double area() { return 0.5 * base * height; }
+    // non-sealed means anyone can extend Triangle
+}
+```
+
+**Why sealed classes matter:**
+- **Exhaustive pattern matching** — the compiler knows all subtypes:
+```java
+double area = switch (shape) {
+    case Circle c -> Math.PI * c.radius * c.radius;
+    case Rectangle r -> r.width * r.height;
+    case Triangle t -> 0.5 * t.base * t.height;
+    // No default needed — compiler knows these are ALL possibilities
+};
+```
+- **Domain modeling** — express exactly which types are valid
+- **Security** — prevent unauthorized subclassing
+
+**Rules:**
+- Permitted subclasses must be in the same module (or same package if unnamed module)
+- Each subclass must be `final`, `sealed`, or `non-sealed`
+- `sealed` can also be applied to interfaces
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Trying to instantiate an abstract class**
+```java
+abstract class Shape {}
+// Shape s = new Shape();  // Compiler error — abstract can't be instantiated
+Shape s = new Shape() {};   // OK — anonymous subclass (not abstract itself)
+```
+
+**2. Forgetting that interface fields are `public static final`**
+```java
+interface Constants {
+    int MAX = 100;           // Implicitly public static final
+    // int count;             // Error — can't have instance fields
+}
+```
+
+**3. Not resolving default method conflicts**
+```java
+interface A { default void m() {} }
+interface B { default void m() {} }
+class C implements A, B {}   // Compiler error — must override m() to resolve
+```
+
+**4. Thinking interface static methods are inherited**
+```java
+interface MyInterface { static void util() {} }
+class MyClass implements MyInterface {}
+// MyClass.util();    // Error! Interface static methods aren't inherited
+MyInterface.util();   // OK
+```
+
+---
+
+## Comparisons
+
+| Feature | Abstract Class | Interface | Sealed Class |
+|---------|---------------|-----------|-------------|
+| Instantiable | No | No | Depends (can be non-abstract) |
+| Multiple inheritance | No | Yes | No |
+| State (fields) | Yes | Constants only | Yes |
+| Constructors | Yes | No | Yes |
+| Controls subclassing | No (unless final) | No | Yes (permits) |
+| Exhaustive matching | No | No | Yes (Java 21 switch) |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "When would you use an abstract class over an interface?"**
+
+> When I need shared state (instance fields) or constructors. Since Java 8, interfaces can have default method implementations, so the choice is really about state. If my subclasses share common fields and initialization logic, I use an abstract class. If I'm defining a capability that unrelated classes can implement, I use an interface. I default to interfaces and only use abstract classes when state-sharing is needed.
+
+**Q2: "Why were default methods added to interfaces in Java 8?"**
+
+> To allow interface evolution without breaking existing implementations. When the Stream API was added, methods like `stream()` needed to be on the Collection interface. Adding an abstract method would break every class implementing Collection (ArrayList, HashSet, etc.). Default methods provide a backwards-compatible way to add new methods with a default implementation.
+
+**Q3: "What are sealed classes?"**
+
+> Sealed classes (Java 17) restrict which classes can extend them using the `permits` clause. Each subclass must be `final`, `sealed`, or `non-sealed`. The main benefit is exhaustive pattern matching — the compiler knows all possible subtypes, so `switch` expressions don't need a `default` case. They're used for domain modeling where the set of subtypes is fixed.
+
+**Q4: "How does Java resolve the diamond problem with default methods?"**
+
+> Three rules: (1) Class methods always win over interface defaults. (2) The more specific interface wins (sub-interface over super-interface). (3) If still ambiguous, the implementing class must override and explicitly choose using `InterfaceName.super.method()`. The compiler forces resolution — you can't have ambiguous defaults.
+
+**Q5: "Can an abstract class have a constructor?"**
+
+> Yes. Abstract class constructors are called by subclass constructors via `super()`. They initialize shared state that all subclasses need. You can't call them directly with `new` — the abstract class can't be instantiated — but they run as part of subclass object creation.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="Which is the primary remaining difference between abstract classes and interfaces in Java 8+?"
+  options={[
+    { text: "Interfaces can't have method bodies" },
+    { text: "Abstract classes can have instance fields and constructors", correct: true, explanation: "Since Java 8, interfaces can have method bodies (default methods). The primary remaining difference is STATE — abstract classes can have instance fields and constructors. Interfaces can only have public static final constants." },
+    { text: "Abstract classes support multiple inheritance" },
+    { text: "Interfaces are faster" }
+  ]}
+/>
+
+<Quiz
+  question="What must a class do when implementing two interfaces with the same default method?"
+  options={[
+    { text: "Nothing — the compiler picks one" },
+    { text: "Override the method and explicitly resolve the conflict", correct: true, explanation: "If two interfaces define the same default method, the implementing class MUST override it. It can call a specific interface's version with InterfaceName.super.method(), or provide its own implementation. Without an override, the compiler reports an error." },
+    { text: "It's a compiler error that can't be resolved" },
+    { text: "The first interface in the implements clause wins" }
+  ]}
+/>
+
+<Quiz
+  question="What does 'non-sealed' mean on a subclass of a sealed class?"
+  options={[
+    { text: "The subclass can't be extended further" },
+    { text: "The subclass removes the sealing restriction — anyone can extend it", correct: true, explanation: "Subclasses of a sealed class must be final (no further extension), sealed (restricted extension), or non-sealed (open extension). non-sealed reopens the hierarchy — any class can extend the non-sealed subclass." },
+    { text: "The subclass is abstract" },
+    { text: "The subclass must be in a different package" }
+  ]}
+/>
+
+<Quiz
+  question="Are interface static methods inherited by implementing classes?"
+  options={[
+    { text: "Yes — just like class static methods" },
+    { text: "No — they must be called on the interface itself", correct: true, explanation: "Interface static methods are NOT inherited. You must call them as InterfaceName.staticMethod(), not ImplementingClass.staticMethod(). This is different from abstract class static methods, which ARE inherited." },
+    { text: "Yes — but only if the class doesn't define its own" },
+    { text: "It depends on the access modifier" }
+  ]}
+/>
+
+<Quiz
+  question="Can an abstract class have all concrete methods (no abstract methods)?"
+  options={[
+    { text: "No — it must have at least one abstract method" },
+    { text: "Yes — making it abstract just prevents instantiation", correct: true, explanation: "An abstract class doesn't require abstract methods. Making a class abstract simply prevents direct instantiation with 'new'. This is useful when a class is designed to be extended and shouldn't exist on its own, even if all methods have implementations." },
+    { text: "Yes — but it becomes a regular class automatically" },
+    { text: "No — the compiler removes the abstract modifier" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="oop"
+  cards={[
+    {
+      front: "Abstract class vs interface — when to use which? (Java 8+ answer)",
+      back: "Interface: default choice — defines a contract/capability, supports multiple implementation. Abstract class: only when you need shared STATE (instance fields) or constructors. The old 'interfaces can't have methods' argument is obsolete since Java 8."
+    },
+    {
+      front: "Why were default methods added in Java 8?",
+      back: "To allow interface evolution without breaking existing implementations. Adding stream() to Collection needed a method body — default methods provide backwards-compatible additions with a fallback implementation."
+    },
+    {
+      front: "What are sealed classes (Java 17)?",
+      back: "Classes that restrict which classes can extend them: 'sealed class Shape permits Circle, Rectangle'. Subclasses must be final, sealed, or non-sealed. Enables exhaustive pattern matching in switch — no default needed."
+    },
+    {
+      front: "How does Java resolve default method conflicts?",
+      back: "1. Class methods win over defaults. 2. More specific interface wins. 3. If still ambiguous, class must override and choose: InterfaceName.super.method(). Compiler forces resolution."
+    },
+    {
+      front: "Can an abstract class have no abstract methods?",
+      back: "Yes. Making a class abstract just prevents instantiation. All methods can be concrete. Useful when the class is designed as a base class that shouldn't exist on its own."
+    },
+    {
+      front: "What access modifiers can interface members have?",
+      back: "Abstract methods: public (implicit). Default methods: public (implicit). Static methods: public (implicit). Private methods: private (Java 9+). Fields: public static final (always). No protected or package-private."
+    },
+    {
+      front: "What is a functional interface?",
+      back: "An interface with exactly ONE abstract method. Can have multiple default/static/private methods. Annotated with @FunctionalInterface. Can be used as lambda target: Runnable r = () -> ...;"
+    },
+    {
+      front: "sealed vs final vs non-sealed?",
+      back: "final: no further extension. sealed: only permitted subclasses can extend. non-sealed: reopens the hierarchy — anyone can extend. Every subclass of a sealed class must be one of these three."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Default to interfaces, use abstract classes only for shared state** — since Java 8, interfaces can have method implementations. The only remaining advantage of abstract classes is instance fields and constructors.
+
+2. **Default methods exist for backwards-compatible evolution** — they were added so Java 8 could add `stream()` to Collection without breaking every existing implementation.
+
+3. **Sealed classes (Java 17) enable exhaustive pattern matching** — the compiler knows all subtypes, so `switch` needs no `default`. Subclasses must be `final`, `sealed`, or `non-sealed`.
+
+4. **Interface static methods are NOT inherited** — call them on the interface itself. This is different from abstract class static methods.
+
+5. **A functional interface has exactly one abstract method** — it can have any number of default, static, and private methods. It's the target type for lambda expressions.

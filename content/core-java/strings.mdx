@@ -1,0 +1,581 @@
+---
+title: "Strings"
+description: "Immutability, String Pool, StringBuilder vs StringBuffer, regex, text blocks — the most tested topic in Java interviews"
+topic: "core-java"
+order: 7
+difficulty: "beginner"
+estimatedMinutes: 25
+tags: ["String", "immutability", "string-pool", "StringBuilder", "StringBuffer", "regex", "text-blocks", "intern"]
+---
+
+# Strings
+
+String is the **single most tested class** in Java interviews. Not Collections, not Streams — String. Why? Because it touches immutability, memory management, the String Pool, object equality, performance, and thread safety all in one class. If an interviewer asks "How many objects are created by `String s = new String("hello");`?" and you say "one" — interview over. The answer is two (one in the pool, one on the heap), and understanding why reveals how deeply you know Java's memory model.
+
+---
+
+## String Immutability
+
+Strings are **immutable** — once created, the character sequence cannot be changed. Every "modification" creates a new String object:
+
+<Playground
+  title="String Immutability"
+  description="Strings never change — every operation returns a new object"
+  code={`public class Main {
+    public static void main(String[] args) {
+        String s = "Hello";
+        System.out.println(System.identityHashCode(s));  // Address A
+
+        s = s + " World";     // Creates a NEW String, original "Hello" still exists
+        System.out.println(System.identityHashCode(s));  // Address B (different!)
+
+        // The original "Hello" is now unreferenced garbage
+
+        String upper = s.toUpperCase();   // New object "HELLO WORLD"
+        String trimmed = s.trim();         // New object (or same if no whitespace)
+        String replaced = s.replace("H", "J");  // New object "Jello World"
+
+        // Original s is unchanged
+        System.out.println(s);  // "Hello World" — still the same
+    }
+}`}
+/>
+
+**Why is String immutable?**
+
+1. **String Pool** — Immutability makes sharing safe. Multiple variables can point to the same "hello" without risk
+2. **Security** — Strings are used for passwords, URLs, class names. If they were mutable, changing one reference would affect all
+3. **Thread safety** — Immutable objects are inherently thread-safe. No synchronization needed
+4. **Caching** — `hashCode()` is computed once and cached. HashMap keys rely on this
+5. **Class loading** — The JVM uses Strings to load classes. Mutable class names would be a security hole
+
+<Callout type="tip" title="Interview Tip">
+When asked "Why is String immutable?", give at least 3 reasons: String Pool safety, thread safety, and hashCode caching. These show you understand the design decision, not just the fact.
+</Callout>
+
+---
+
+## String Pool (String Interning)
+
+The **String Pool** (or String Intern Pool) is a special memory area where Java stores unique String literals to save memory:
+
+```
+┌──────────────── HEAP MEMORY ─────────────────────┐
+│                                                    │
+│  ┌────────── STRING POOL ──────────────────────┐  │
+│  │  "hello"  ←── s1, s2 both point here        │  │
+│  │  "world"                                     │  │
+│  │  "java"                                      │  │
+│  └─────────────────────────────────────────────-┘  │
+│                                                    │
+│  ┌── REGULAR HEAP ──┐                              │
+│  │  String("hello") │ ←── s3 points here           │
+│  │  (separate copy) │     (different object!)       │
+│  └──────────────────┘                              │
+└────────────────────────────────────────────────────┘
+```
+
+<Playground
+  title="String Pool vs new String()"
+  description="Literals use the pool; new String() creates a separate heap object"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // String literals — use the pool
+        String s1 = "hello";
+        String s2 = "hello";
+        System.out.println(s1 == s2);       // true — same pooled object
+
+        // new String() — creates a new object on the heap
+        String s3 = new String("hello");
+        System.out.println(s1 == s3);       // false — different objects
+        System.out.println(s1.equals(s3));  // true — same content
+
+        // intern() — adds to pool or returns existing pooled version
+        String s4 = s3.intern();
+        System.out.println(s1 == s4);       // true — intern returns the pooled "hello"
+
+        // Concatenation of literals at compile time
+        String s5 = "hel" + "lo";           // Compiler optimizes to "hello"
+        System.out.println(s1 == s5);       // true — same pooled object
+
+        // Concatenation with variables — runtime, new object
+        String part = "lo";
+        String s6 = "hel" + part;           // Runtime concatenation
+        System.out.println(s1 == s6);       // false — new heap object
+    }
+}`}
+/>
+
+### The Classic Interview Question
+
+**"How many objects are created by `String s = new String("hello");`?"**
+
+> **Two objects.** First, the literal `"hello"` is placed in the String Pool (if not already there). Second, `new String()` creates a separate copy on the regular heap. The variable `s` points to the heap copy, not the pool copy. This is why `new String()` is wasteful — it creates an unnecessary duplicate.
+
+---
+
+## String Methods
+
+Essential methods every developer must know:
+
+```java
+String s = "Hello, World!";
+
+// Length and character access
+s.length()                    // 13
+s.charAt(0)                   // 'H'
+s.indexOf('o')                // 4 (first occurrence)
+s.lastIndexOf('o')            // 8
+
+// Substring
+s.substring(7)                // "World!"
+s.substring(0, 5)             // "Hello" (start inclusive, end exclusive)
+
+// Search
+s.contains("World")           // true
+s.startsWith("Hello")         // true
+s.endsWith("!")               // true
+s.isEmpty()                   // false
+s.isBlank()                   // false (Java 11+ — also checks whitespace)
+
+// Case
+s.toUpperCase()               // "HELLO, WORLD!"
+s.toLowerCase()               // "hello, world!"
+
+// Trim and strip
+" hello ".trim()              // "hello" (removes ASCII whitespace ≤ U+0020)
+" hello ".strip()             // "hello" (Java 11+ — removes all Unicode whitespace)
+" hello ".stripLeading()      // "hello "
+" hello ".stripTrailing()     // " hello"
+
+// Replace
+s.replace('o', '0')           // "Hell0, W0rld!"
+s.replace("World", "Java")   // "Hello, Java!"
+s.replaceAll("[aeiou]", "*")  // Regex: "H*ll*, W*rld!" (replaceAll uses regex)
+
+// Split
+"a,b,c".split(",")           // ["a", "b", "c"]
+"a,,c".split(",")             // ["a", "", "c"]
+"a,,c".split(",", -1)         // ["a", "", "c"] — -1 keeps trailing empty strings
+
+// Join (Java 8+)
+String.join(", ", "a", "b", "c")  // "a, b, c"
+
+// Comparison
+"abc".equals("abc")                // true (content comparison)
+"abc".equalsIgnoreCase("ABC")      // true
+"apple".compareTo("banana")       // negative (a < b lexicographically)
+
+// Format
+String.format("Name: %s, Age: %d", "Alice", 30)  // "Name: Alice, Age: 30"
+"Name: %s".formatted("Alice")                     // Java 15+ instance method
+```
+
+<Callout type="warning" title="equals() vs ==">
+**Always use `.equals()` for String comparison**, never `==`. While `==` may work for literals (String Pool), it fails for `new String()`, concatenation results, and strings from external sources (files, databases, user input). Use `==` only when you specifically want reference identity.
+</Callout>
+
+---
+
+## String Comparison: equals vs == vs compareTo
+
+```java
+String a = "hello";
+String b = "hello";
+String c = new String("hello");
+
+// == compares references (memory addresses)
+a == b          // true  (same pool object)
+a == c          // false (different objects)
+
+// .equals() compares content
+a.equals(b)     // true
+a.equals(c)     // true
+a.equals(null)  // false (safe — doesn't throw NPE)
+null.equals(a)  // NullPointerException!
+
+// Safe null comparison pattern
+"hello".equals(maybeNull)       // Safe — literal can't be null
+Objects.equals(a, b)            // Safe — handles null on both sides
+
+// compareTo — for ordering
+"apple".compareTo("banana")    // negative (apple < banana)
+"banana".compareTo("apple")   // positive (banana > apple)
+"apple".compareTo("apple")    // 0 (equal)
+```
+
+---
+
+## String Concatenation
+
+```java
+// + operator (creates new objects in a loop — slow!)
+String result = "Hello" + " " + "World";   // Compiler optimizes literals
+
+// In a loop — BAD PERFORMANCE
+String bad = "";
+for (int i = 0; i < 1000; i++) {
+    bad += i;  // Creates ~1000 intermediate String objects!
+}
+
+// StringBuilder — GOOD PERFORMANCE
+StringBuilder sb = new StringBuilder();
+for (int i = 0; i < 1000; i++) {
+    sb.append(i);
+}
+String good = sb.toString();  // One final String
+```
+
+<Callout type="info" title="Compiler Optimization">
+Since Java 9, the `+` operator for String concatenation is compiled using `invokedynamic` and `StringConcatFactory`, which is significantly faster than the old `StringBuilder` approach. For simple concatenation outside loops, `+` is fine. In loops, still use `StringBuilder` explicitly.
+</Callout>
+
+---
+
+## StringBuilder vs StringBuffer vs String
+
+| Feature | `String` | `StringBuilder` | `StringBuffer` |
+|---------|----------|-----------------|----------------|
+| Mutability | Immutable | Mutable | Mutable |
+| Thread-safe | Yes (immutable) | No | Yes (synchronized) |
+| Performance | Slowest for modifications | Fastest | Slower than StringBuilder |
+| Storage | String Pool + Heap | Heap only | Heap only |
+| Use when | Value doesn't change | Single-thread modifications | Multi-thread modifications (rare) |
+
+<Playground
+  title="StringBuilder Performance"
+  description="StringBuilder avoids creating intermediate objects in loops"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // StringBuilder — mutable, efficient
+        StringBuilder sb = new StringBuilder("Hello");
+        sb.append(" World");          // Modifies in-place
+        sb.insert(5, ",");            // "Hello, World"
+        sb.delete(5, 6);              // "Hello World"
+        sb.reverse();                 // "dlroW olleH"
+        sb.replace(0, 5, "Java");     // "Java olleH"
+
+        System.out.println(sb.toString());
+        System.out.println("Length: " + sb.length());
+        System.out.println("Capacity: " + sb.capacity());  // Internal buffer size
+
+        // Chaining
+        String result = new StringBuilder()
+            .append("Hello")
+            .append(", ")
+            .append("World")
+            .append("!")
+            .toString();
+        System.out.println(result);  // Hello, World!
+    }
+}`}
+/>
+
+<Callout type="tip" title="Interview Tip">
+"When would you use StringBuffer over StringBuilder?" — Almost never. `StringBuffer` is a legacy class from Java 1.0 with synchronized methods. In modern Java, if you need thread-safe string building, you'd use `StringBuilder` inside each thread, or use `String.join()` or streams. `StringBuffer` only exists for backward compatibility.
+</Callout>
+
+---
+
+## String Formatting
+
+```java
+// printf-style
+String.format("Name: %s, Age: %d, Score: %.2f", "Alice", 30, 95.678);
+// "Name: Alice, Age: 30, Score: 95.68"
+
+// Common format specifiers
+// %s — String
+// %d — int/long
+// %f — float/double
+// %.2f — float with 2 decimal places
+// %n — platform-independent newline
+// %b — boolean
+// %c — char
+// %x — hexadecimal
+// %o — octal
+// %e — scientific notation
+// %10s — right-aligned, 10 chars wide
+// %-10s — left-aligned, 10 chars wide
+// %05d — zero-padded, 5 digits
+
+// Java 15+ instance method
+"Hello %s".formatted("World");  // "Hello World"
+```
+
+---
+
+## Regular Expressions (Pattern, Matcher)
+
+```java
+import java.util.regex.*;
+
+// Simple matching
+"hello123".matches("[a-z]+\\d+")         // true
+"hello123".matches("\\d+")               // false (must match ENTIRE string)
+
+// Pattern + Matcher (reusable, better for repeated use)
+Pattern pattern = Pattern.compile("\\d+");
+Matcher matcher = pattern.matcher("abc 123 def 456");
+
+while (matcher.find()) {
+    System.out.println(matcher.group());  // "123", then "456"
+}
+
+// Common patterns
+"hello world".replaceAll("\\s+", "-");   // "hello-world"
+"a1b2c3".split("\\d");                   // ["a", "b", "c"]
+
+// Predefined character classes
+// \d = digit [0-9]
+// \D = non-digit
+// \s = whitespace
+// \S = non-whitespace
+// \w = word char [a-zA-Z0-9_]
+// \W = non-word char
+// .  = any char (except newline)
+```
+
+<Callout type="warning" title="Backslash Escaping">
+Java strings require **double backslashes** for regex: `\\d` in Java = `\d` in regex. This is because `\` is also the Java string escape character. Use raw string patterns or text blocks to reduce confusion.
+</Callout>
+
+---
+
+## Text Blocks (Java 15+)
+
+Text blocks solve multi-line string formatting with `"""`:
+
+```java
+// Old way — messy escape sequences
+String json = "{\n" +
+    "  \"name\": \"Alice\",\n" +
+    "  \"age\": 30\n" +
+    "}";
+
+// Text block — clean, readable
+String json = """
+        {
+          "name": "Alice",
+          "age": 30
+        }
+        """;
+
+// Indentation is relative to the closing """
+// The closing """ position determines the left margin
+
+// Escape sequences in text blocks
+String s = """
+        Line 1\
+        continued on same line
+        Tab:\there
+        """;
+// \  at end of line = no newline (line continuation, Java 14+)
+```
+
+---
+
+## String Templates (Java 21 Preview)
+
+```java
+// Preview feature — may change
+String name = "Alice";
+int age = 30;
+
+// String template (preview in 21, still evolving)
+// String msg = STR."Hello \{name}, you are \{age} years old";
+// Currently not finalized — use String.format() or + in production
+```
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Using `==` instead of `.equals()`**
+```java
+String a = new String("hello");
+String b = new String("hello");
+System.out.println(a == b);       // false — ALWAYS use .equals()
+```
+
+**2. String concatenation in loops**
+```java
+String s = "";
+for (int i = 0; i < 10000; i++) {
+    s += i;  // O(n²) — creates 10,000 intermediate objects
+}
+// Use StringBuilder instead
+```
+
+**3. `matches()` checks the ENTIRE string**
+```java
+"hello123".matches("\\d+");    // false — "hello123" is not all digits
+"hello123".matches(".*\\d+");  // true — .* matches "hello" part
+```
+
+**4. `split()` with trailing empty strings**
+```java
+"a,b,c,,".split(",");      // ["a", "b", "c"] — trailing empties removed!
+"a,b,c,,".split(",", -1);  // ["a", "b", "c", "", ""] — keep trailing empties
+```
+
+**5. NullPointerException with String methods**
+```java
+String s = null;
+s.equals("hello");          // NPE!
+"hello".equals(s);          // false (safe — literal first)
+```
+
+---
+
+## Comparisons
+
+| Operation | String | StringBuilder | StringBuffer |
+|-----------|--------|---------------|--------------|
+| `concat` | New object each time | In-place | In-place |
+| Thread safety | Yes (immutable) | No | Yes (synchronized) |
+| Pool | Yes (literals) | No | No |
+| `equals()` | Compares content | Compares reference | Compares reference |
+| `hashCode()` | Cached | Not cached | Not cached |
+| Memory | Compact (shared) | Pre-allocated buffer | Pre-allocated buffer |
+
+| Method | `replace()` | `replaceAll()` | `replaceFirst()` |
+|--------|-------------|----------------|-------------------|
+| Input | Literal chars/strings | Regex pattern | Regex pattern |
+| Replaces | All occurrences | All occurrences | First occurrence |
+| Performance | Faster (no regex) | Slower (regex engine) | Slower (regex engine) |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "How many objects does `String s = new String("hello");` create?"**
+
+> Two. First, the literal `"hello"` is added to the String Pool (if not already present). Second, `new String()` creates a separate copy on the regular heap. The variable `s` references the heap copy. This is why `new String("literal")` is wasteful — always use the literal directly.
+
+**Q2: "Why is String immutable in Java?"**
+
+> Three main reasons: (1) String Pool safety — multiple references share the same pool object, so mutation would affect all of them. (2) Thread safety — immutable objects need no synchronization. (3) Security — Strings are used for class names, URLs, and passwords; mutability would be a security risk. Additionally, `hashCode()` is cached on first call, which makes HashMap lookups faster.
+
+**Q3: "When would you use StringBuilder over String?"**
+
+> When building a string through repeated concatenation, especially in loops. String `+` in a loop creates O(n) intermediate objects, making it O(n²) overall. StringBuilder modifies a mutable internal buffer in-place, making it O(n). Outside of loops, modern Java compilers optimize `+` well enough that StringBuilder isn't necessary.
+
+**Q4: "What's the difference between `replace()` and `replaceAll()`?"**
+
+> `replace()` takes literal characters or CharSequences and replaces all occurrences without regex. `replaceAll()` takes a regex pattern. `replace(".", "-")` replaces literal dots. `replaceAll(".", "-")` replaces EVERY character (because `.` is regex for "any character"). This is a common bug.
+
+**Q5: "What does `String.intern()` do?"**
+
+> It returns the String Pool version of the string. If the pool already contains an equal string, that reference is returned. If not, the string is added to the pool. After interning, `==` comparison works because both references point to the same pooled object. Useful for reducing memory when you have many duplicate strings, but overuse can fill the pool and hurt GC performance.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="How many String objects does this create? String s = 'hello' + 'world';"
+  hint="Think about compile-time optimization"
+  options={[
+    { text: "3 (hello, world, helloworld)" },
+    { text: "1", correct: true, explanation: "The compiler concatenates string literals at compile time. 'hello' + 'world' is optimized to the single literal 'helloworld' in the bytecode. Only one String object is created in the pool." },
+    { text: "2 (hello and helloworld)" },
+    { text: "0" }
+  ]}
+/>
+
+<Quiz
+  question="What is the output? String s = 'Hello'; s.toUpperCase(); System.out.println(s);"
+  options={[
+    { text: "HELLO" },
+    { text: "Hello", correct: true, explanation: "Strings are immutable. toUpperCase() returns a NEW String — it does not modify the original. Since the return value isn't assigned, it's discarded. s still points to the original 'Hello'." },
+    { text: "hello" },
+    { text: "Compiler error" }
+  ]}
+/>
+
+<Quiz
+  question="What does 'abc'.replace('.', '-') return?"
+  options={[
+    { text: "'---' (dot is regex for any char)" },
+    { text: "'abc'", correct: true, explanation: "replace() uses LITERAL matching, not regex. Since there's no literal '.' character in 'abc', nothing is replaced. replaceAll('.', '-') would use regex and replace every character, giving '---'." },
+    { text: "'a-b-c'" },
+    { text: "Compiler error" }
+  ]}
+/>
+
+<Quiz
+  question="Which comparison is null-safe?"
+  options={[
+    { text: "maybeNull.equals('hello')" },
+    { text: "'hello'.equals(maybeNull)", correct: true, explanation: "Calling equals() on a literal string is always safe — the literal can never be null. If maybeNull is null, it simply returns false. Calling equals() ON a null reference throws NullPointerException." },
+    { text: "maybeNull == 'hello'" },
+    { text: "maybeNull.compareTo('hello')" }
+  ]}
+/>
+
+<Quiz
+  question="What is the output? System.out.println('Hello' == 'Hel' + 'lo');"
+  options={[
+    { text: "false" },
+    { text: "true", correct: true, explanation: "Both 'Hel' and 'lo' are compile-time constants. The compiler concatenates them at compile time to 'Hello', which matches the existing pool entry. Both sides reference the same pooled object, so == returns true." },
+    { text: "Compiler error" },
+    { text: "Depends on JVM" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="core-java"
+  cards={[
+    {
+      front: "How many objects does 'new String(\"hello\")' create?",
+      back: "Two: (1) the literal \"hello\" in the String Pool, (2) a separate copy on the heap created by 'new'. The variable references the heap copy. This is why 'new String(literal)' is wasteful."
+    },
+    {
+      front: "Why is String immutable? (Give 3 reasons)",
+      back: "1. String Pool safety — shared references won't corrupt each other. 2. Thread safety — no synchronization needed. 3. hashCode caching — computed once, cached forever, makes HashMap fast. Also: security (class names, URLs)."
+    },
+    {
+      front: "String == vs .equals() — when does == work?",
+      back: "== compares references. Works for String literals (same pool object) and interned strings. Fails for new String(), concatenation with variables, or strings from external sources. ALWAYS use .equals() for content comparison."
+    },
+    {
+      front: "StringBuilder vs StringBuffer?",
+      back: "StringBuilder: mutable, NOT thread-safe, faster. StringBuffer: mutable, thread-safe (synchronized), slower. Use StringBuilder in 99% of cases. StringBuffer is legacy — modern code uses StringBuilder or String.join()."
+    },
+    {
+      front: "What does String.intern() do?",
+      back: "Returns the String Pool version. If pool contains an equal string, returns that reference. If not, adds the string to the pool. After interning, == works for equality. Overuse can fill the pool and hurt GC."
+    },
+    {
+      front: "replace() vs replaceAll()?",
+      back: "replace() uses LITERAL matching. replaceAll() uses REGEX. 'abc'.replace('.', '-') = 'abc' (no literal dot). 'abc'.replaceAll('.', '-') = '---' (dot = any char in regex)."
+    },
+    {
+      front: "Why is String concatenation in loops slow?",
+      back: "Each += creates a new String object (O(n) copies each time). Over n iterations = O(n²). StringBuilder modifies an internal buffer in-place = O(n) total. Always use StringBuilder in loops."
+    },
+    {
+      front: "What are text blocks (Java 15+)?",
+      back: "Multi-line strings with triple quotes: \"\"\"....\"\"\". Indentation is relative to the closing \"\"\". No need for \\n or + concatenation. Supports \\s (space) and \\ (line continuation) escapes."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **`new String("hello")` creates 2 objects** — pool + heap. Use literals directly. This is the #1 String interview question.
+
+2. **Always use `.equals()` for String comparison** — `==` works for literals (String Pool) but fails for anything else. Put the literal first: `"hello".equals(maybeNull)` for null safety.
+
+3. **Use StringBuilder in loops** — String `+=` in loops is O(n²) due to creating intermediate objects. StringBuilder is O(n). Outside loops, `+` is fine.
+
+4. **`replace()` is literal, `replaceAll()` is regex** — `"a.b".replace(".", "-")` gives `"a-b"`. `"a.b".replaceAll(".", "-")` gives `"---"`. This is a common production bug.
+
+5. **String immutability is a design choice, not a limitation** — it enables the String Pool, thread safety, hashCode caching, and security. Every "modification" method returns a new String.

@@ -1,0 +1,436 @@
+---
+title: "Inner Classes"
+description: "Member inner classes, static nested classes, local classes, anonymous classes, and how they compare to lambdas — the nesting patterns every Java developer encounters"
+topic: "oop"
+order: 8
+difficulty: "intermediate"
+estimatedMinutes: 18
+tags: ["inner-class", "static-nested", "local-class", "anonymous-class", "lambda", "nested-class"]
+---
+
+# Inner Classes
+
+Inner classes are classes defined inside other classes. They sound like an academic topic, but they appear everywhere: anonymous classes for event handlers, static nested classes for builders, and the question "When should I use a lambda vs an anonymous class?" is a modern interview staple. Understanding inner classes also clarifies why lambdas require "effectively final" variables — the answer lies in how inner classes capture variables.
+
+---
+
+## Four Types of Nested Classes
+
+```
+┌────────────────────────────────────────────────┐
+│  OUTER CLASS                                    │
+│                                                  │
+│  ┌─── STATIC NESTED CLASS ──────────────────┐  │
+│  │  static class Builder { }                 │  │
+│  │  • No access to instance members          │  │
+│  │  • Created: new Outer.Builder()           │  │
+│  └───────────────────────────────────────────┘  │
+│                                                  │
+│  ┌─── MEMBER INNER CLASS ───────────────────┐  │
+│  │  class Iterator { }                       │  │
+│  │  • Has reference to outer instance        │  │
+│  │  • Created: outer.new Iterator()          │  │
+│  └───────────────────────────────────────────┘  │
+│                                                  │
+│  void method() {                                 │
+│    ┌─── LOCAL CLASS ─────────────────────────┐  │
+│    │  class Helper { }                        │  │
+│    │  • Visible only in this method           │  │
+│    └─────────────────────────────────────────┘  │
+│                                                  │
+│    ┌─── ANONYMOUS CLASS ─────────────────────┐  │
+│    │  new Runnable() { void run() {} }        │  │
+│    │  • One-off implementation, no name       │  │
+│    └─────────────────────────────────────────┘  │
+│  }                                               │
+└──────────────────────────────────────────────────┘
+```
+
+---
+
+## Static Nested Class
+
+The most common type — behaves like a regular class that happens to be inside another:
+
+```java
+public class LinkedList<T> {
+    private Node<T> head;
+
+    // Static nested class — doesn't need a LinkedList instance
+    private static class Node<T> {
+        T data;
+        Node<T> next;
+
+        Node(T data) {
+            this.data = data;
+        }
+    }
+}
+
+// External usage
+LinkedList.Node<String> node = new LinkedList.Node<>("hello");
+```
+
+**Characteristics:**
+- Declared with `static` keyword
+- **Cannot** access outer class instance members (no implicit `Outer.this`)
+- **Can** access outer class static members (including private)
+- Created independently: `new Outer.StaticNested()`
+- Most similar to a top-level class — just namespaced inside another class
+
+**Common uses:** Builder pattern, Map.Entry, Node classes, helper types that are logically grouped.
+
+---
+
+## Member Inner Class
+
+Has an implicit reference to the enclosing object:
+
+<Playground
+  title="Member Inner Class"
+  description="Inner class has access to all members of the outer instance"
+  code={`public class Main {
+    public static void main(String[] args) {
+        Team team = new Team("Alpha");
+        Team.Member alice = team.new Member("Alice");  // Need outer instance
+        alice.introduce();
+    }
+}
+
+class Team {
+    private String teamName;
+
+    Team(String name) { this.teamName = name; }
+
+    class Member {
+        private String memberName;
+
+        Member(String name) { this.memberName = name; }
+
+        void introduce() {
+            // Can access outer class private fields!
+            System.out.println(memberName + " from team " + teamName);
+            // Explicit outer reference
+            System.out.println("Team: " + Team.this.teamName);
+        }
+    }
+}`}
+/>
+
+**Characteristics:**
+- **No** `static` keyword
+- **Can** access ALL outer class members (including `private`)
+- Holds an implicit reference to the outer object (`Outer.this`)
+- Cannot have static members (except `static final` constants)
+- Created via outer instance: `outer.new Inner()`
+
+<Callout type="warning" title="Memory Leak Risk">
+Member inner classes hold a reference to the enclosing object. If the inner instance lives longer than the outer (e.g., returned from a method, stored in a collection), the outer object cannot be garbage collected. This is a common source of memory leaks in Android development. Use static nested classes to avoid this.
+</Callout>
+
+---
+
+## Local Class
+
+Declared inside a method — visible only within that method:
+
+```java
+void processData(List<String> items) {
+    // Local class — visible only in this method
+    class Processor {
+        String process(String item) {
+            return item.toUpperCase().trim();
+        }
+    }
+
+    Processor p = new Processor();
+    items.replaceAll(p::process);
+}
+```
+
+**Characteristics:**
+- Defined inside a method, constructor, or block
+- Can access effectively final local variables of the enclosing method
+- Cannot have access modifiers (`public`, `private`, etc.)
+- Rarely used in modern Java — lambdas are cleaner
+
+---
+
+## Anonymous Class
+
+A class without a name — defined and instantiated in one expression:
+
+```java
+// Implementing an interface
+Runnable task = new Runnable() {
+    @Override
+    public void run() {
+        System.out.println("Running!");
+    }
+};
+
+// Extending a class
+Animal dog = new Animal("Dog") {
+    @Override
+    void sound() {
+        System.out.println("Woof!");
+    }
+};
+
+// As a method argument
+Collections.sort(list, new Comparator<String>() {
+    @Override
+    public int compare(String a, String b) {
+        return a.length() - b.length();
+    }
+});
+```
+
+**Characteristics:**
+- No name, no reuse
+- Created at the point of use
+- Can implement an interface OR extend a class (not both)
+- Cannot have constructors (no name to call)
+- Can access effectively final local variables
+
+---
+
+## Lambda Expressions vs Anonymous Classes
+
+<Playground
+  title="Lambda vs Anonymous Class"
+  description="Lambdas are shorter but limited to functional interfaces"
+  code={`import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        List<String> names = new ArrayList<>(List.of("Charlie", "Alice", "Bob"));
+
+        // Anonymous class — verbose
+        Collections.sort(names, new Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                return a.compareTo(b);
+            }
+        });
+
+        // Lambda — concise (same result)
+        names.sort((a, b) -> a.compareTo(b));
+
+        // Method reference — even shorter
+        names.sort(String::compareTo);
+
+        System.out.println(names);  // [Alice, Bob, Charlie]
+    }
+}`}
+/>
+
+| Feature | Anonymous Class | Lambda |
+|---------|----------------|--------|
+| Syntax | Verbose | Concise |
+| Interface requirement | Any (abstract class too) | Functional interface only (1 abstract method) |
+| `this` keyword | Refers to anonymous class | Refers to enclosing class |
+| Multiple methods | Can implement many | Only one abstract method |
+| State (fields) | Can have fields | No fields |
+| Type | Creates a new class file | Uses `invokedynamic` (no class file) |
+| Performance | Slightly slower (class loading) | Slightly faster |
+
+<Callout type="tip" title="Interview Tip">
+"What does `this` refer to inside a lambda vs an anonymous class?" — In a lambda, `this` refers to the **enclosing class** (the class where the lambda is written). In an anonymous class, `this` refers to the **anonymous class itself**. This is a subtle but important difference.
+</Callout>
+
+---
+
+## Effectively Final Variables
+
+Both anonymous classes and lambdas can capture local variables, but they must be **effectively final** (assigned only once):
+
+```java
+void example() {
+    int count = 0;
+
+    // Lambda captures 'count' — must be effectively final
+    // Runnable r = () -> System.out.println(count++);  // Error! count is modified
+
+    final int total = 10;
+    Runnable r = () -> System.out.println(total);  // OK — total is final
+
+    int value = 42;
+    // value isn't declared final, but it's assigned only once — effectively final
+    Runnable r2 = () -> System.out.println(value);  // OK
+    // value = 43;  // If uncommented, r2 would fail to compile — no longer effectively final
+}
+```
+
+**Why effectively final?** The lambda captures a COPY of the variable's value, not the variable itself. If the variable could change after capture, the lambda's copy would be stale — leading to confusing behavior. Java prevents this at compile time.
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Memory leaks from inner class references**
+```java
+class Activity {
+    byte[] data = new byte[10_000_000]; // 10MB
+
+    Runnable createTask() {
+        return new Runnable() {  // Holds reference to Activity → 10MB can't be GC'd
+            public void run() { System.out.println("task"); }
+        };
+    }
+    // Fix: use static nested class or lambda (if it doesn't reference 'this')
+}
+```
+
+**2. `this` behavior in lambdas vs anonymous classes**
+```java
+class Outer {
+    String name = "Outer";
+
+    void demo() {
+        Runnable anon = new Runnable() {
+            String name = "Anon";
+            public void run() {
+                System.out.println(this.name);  // "Anon" — anonymous class's 'this'
+            }
+        };
+
+        Runnable lambda = () -> {
+            System.out.println(this.name);  // "Outer" — enclosing class's 'this'
+        };
+    }
+}
+```
+
+**3. Modifying captured variables**
+```java
+int count = 0;
+list.forEach(item -> count++);  // Compiler error — count isn't effectively final
+// Fix: use AtomicInteger or int[]
+AtomicInteger count = new AtomicInteger(0);
+list.forEach(item -> count.incrementAndGet());  // OK — reference is final
+```
+
+---
+
+## Comparisons
+
+| Type | `static` | Outer Access | Has Own `this` | Common Use |
+|------|----------|-------------|----------------|------------|
+| Static nested | Yes | Static only | Yes | Builder, Node, Entry |
+| Member inner | No | All (including private) | Yes | Iterator, handler |
+| Local | N/A | Effectively final locals | Yes | One-off helper |
+| Anonymous | N/A | Effectively final locals | Yes | Event handler (pre-Java 8) |
+| Lambda | N/A | Effectively final locals | No (uses outer) | Functional programming |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What's the difference between a static nested class and a member inner class?"**
+
+> A static nested class doesn't hold a reference to the enclosing instance — it can only access outer static members. A member inner class has an implicit reference to the outer object and can access all its members, including private. Use static nested when you don't need the outer instance — it avoids the memory leak risk.
+
+**Q2: "Why do lambdas require effectively final variables?"**
+
+> Lambdas capture a COPY of the variable's value, not the variable itself. If the variable could be modified after capture, the lambda's copy would be stale. Java prevents this confusion at compile time by requiring captured variables to be effectively final (assigned only once).
+
+**Q3: "What does `this` refer to in a lambda vs an anonymous class?"**
+
+> In a lambda, `this` refers to the enclosing class instance. In an anonymous class, `this` refers to the anonymous class itself. This means a lambda can access the enclosing object's members via `this`, while an anonymous class would need `Outer.this`.
+
+**Q4: "When should you use a lambda vs an anonymous class?"**
+
+> Use lambdas for functional interfaces (one abstract method) — they're shorter and more readable. Use anonymous classes when you need to implement multiple methods, extend a concrete class, or need the inner class to have its own `this` reference or fields.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What does 'this' refer to inside a lambda?"
+  options={[
+    { text: "The lambda itself" },
+    { text: "The enclosing class instance", correct: true, explanation: "In a lambda, 'this' refers to the enclosing class — the class where the lambda is written. Lambdas don't have their own 'this'. In an anonymous class, 'this' refers to the anonymous class instance." },
+    { text: "null" },
+    { text: "The method parameter" }
+  ]}
+/>
+
+<Quiz
+  question="Can a member inner class have static methods?"
+  options={[
+    { text: "Yes — any class can have static methods" },
+    { text: "No — member inner classes cannot have static members (except static final constants)", correct: true, explanation: "Member inner classes are associated with an instance of the outer class. Static members don't make sense in this context because there's no single inner class — each outer instance has its own. Use a static nested class if you need static members." },
+    { text: "Yes — but only if the outer class is also static" },
+    { text: "Only in Java 16+" }
+  ]}
+/>
+
+<Quiz
+  question="Why can a lambda cause a memory leak?"
+  options={[
+    { text: "Lambdas always hold a reference to the enclosing class" },
+    { text: "If the lambda captures 'this' or instance fields, it holds a reference to the enclosing object", correct: true, explanation: "A lambda that references 'this' or any instance field of the enclosing class holds a reference to that object. If the lambda outlives the enclosing object (stored in a static collection, etc.), the object can't be garbage collected. Use static methods or avoid capturing 'this' to prevent this." },
+    { text: "Lambdas create class files that consume memory" },
+    { text: "Lambdas can't cause memory leaks" }
+  ]}
+/>
+
+<Quiz
+  question="What is 'effectively final'?"
+  options={[
+    { text: "A variable declared with the 'final' keyword" },
+    { text: "A variable that is assigned only once, even without the 'final' keyword", correct: true, explanation: "A variable is effectively final if it's never reassigned after initialization. It doesn't need the 'final' keyword — the compiler checks for reassignment. Lambdas and anonymous classes can capture effectively final local variables." },
+    { text: "A variable that can't be changed by any thread" },
+    { text: "A static final variable" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="oop"
+  cards={[
+    {
+      front: "Static nested vs member inner class?",
+      back: "Static nested: no outer instance reference, access static only, new Outer.Nested(). Member inner: holds Outer.this reference, access everything, outer.new Inner(). Prefer static to avoid memory leaks."
+    },
+    {
+      front: "What does 'this' refer to in a lambda vs anonymous class?",
+      back: "Lambda: 'this' = enclosing class instance (no own 'this'). Anonymous class: 'this' = the anonymous class itself. Use Outer.this in anonymous class to reach enclosing instance."
+    },
+    {
+      front: "Why must captured variables be effectively final?",
+      back: "Lambdas capture a COPY of the value, not the variable. If it changed after capture, the copy would be stale. Java prevents this confusion at compile time."
+    },
+    {
+      front: "Lambda vs anonymous class — when to use which?",
+      back: "Lambda: functional interface (1 abstract method), concise. Anonymous: multiple methods, extend concrete class, need own 'this' or fields. Lambda is preferred when possible."
+    },
+    {
+      front: "Why can inner classes cause memory leaks?",
+      back: "Member inner classes hold a reference to the outer object. If the inner outlives the outer (stored in static collection, callback, etc.), the outer can't be GC'd. Use static nested class instead."
+    },
+    {
+      front: "What are the 4 types of nested classes?",
+      back: "1. Static nested (most common, no outer ref). 2. Member inner (has outer ref). 3. Local (inside method). 4. Anonymous (unnamed, one-off). Plus lambdas for functional interfaces."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Prefer static nested classes** — they don't hold a reference to the enclosing object, avoiding memory leaks. Use member inner only when you need access to the outer instance.
+
+2. **`this` in lambdas = enclosing class; `this` in anonymous classes = the anonymous class itself** — this subtle difference affects which members you can access.
+
+3. **Effectively final = assigned only once** — lambdas capture a copy of the value, not the variable. The `final` keyword isn't required but reassignment is prohibited.
+
+4. **Use lambdas over anonymous classes** for functional interfaces — they're shorter, faster (no class file), and have cleaner `this` semantics.
+
+5. **Anonymous classes can implement interfaces OR extend classes** — lambdas can only implement functional interfaces. This is the primary reason anonymous classes still exist.

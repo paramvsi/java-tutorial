@@ -1,0 +1,528 @@
+---
+title: "Exception Handling Fundamentals"
+description: "Exception hierarchy, checked vs unchecked, try/catch/finally, try-with-resources, multi-catch, throw vs throws — the error handling system every Java program depends on"
+topic: "exceptions"
+order: 1
+difficulty: "beginner"
+estimatedMinutes: 25
+tags: ["exceptions", "try-catch", "finally", "throw", "throws", "checked", "unchecked", "try-with-resources", "multi-catch", "Throwable"]
+---
+
+# Exception Handling Fundamentals
+
+Exception handling is how Java separates "what went wrong" from "what to do about it." Interviewers test it because bad exception handling is the #1 source of production incidents — swallowed exceptions, catching `Exception` blindly, resource leaks from missing `finally` blocks. The core questions: "What's the difference between checked and unchecked exceptions?" "What happens if both `catch` and `finally` throw?" "Why does try-with-resources exist?" If you can't answer these confidently, interviewers doubt your ability to write reliable production code.
+
+---
+
+## Exception Hierarchy
+
+Every exception in Java extends `Throwable`:
+
+```
+                     Object
+                       │
+                   Throwable
+                   ╱         ╲
+              Error          Exception
+              ╱    ╲            ╱         ╲
+    OutOfMemoryError  ...  RuntimeException   IOException
+    StackOverflowError       ╱    ╲            ╱     ╲
+    VirtualMachineError   NullPtr  ClassCast  FileNot  SQL
+                          IndexOOB  ArithExc  Found    Exception
+
+    ◄── UNCHECKED ──►  ◄── UNCHECKED ──►  ◄── CHECKED ──►
+    (don't catch)       (programming bugs)  (must handle)
+```
+
+### The Three Categories
+
+| Category | Superclass | Checked? | Examples | Action |
+|----------|-----------|----------|----------|--------|
+| **Error** | `Error` | No | `OutOfMemoryError`, `StackOverflowError`, `VirtualMachineError` | Don't catch — JVM is broken |
+| **Unchecked Exception** | `RuntimeException` | No | `NullPointerException`, `ArrayIndexOutOfBoundsException`, `ClassCastException`, `ArithmeticException`, `IllegalArgumentException` | Fix the bug in your code |
+| **Checked Exception** | `Exception` (not RuntimeException) | Yes | `IOException`, `SQLException`, `FileNotFoundException`, `ClassNotFoundException`, `InterruptedException` | Must catch or declare with `throws` |
+
+<Callout type="tip" title="Interview Tip">
+"What's the difference between Error and Exception?" — Errors represent **JVM-level failures** that your code can't recover from (out of memory, stack overflow). Exceptions represent **application-level problems** that your code can potentially handle. Never catch `Error` — if the JVM is out of memory, your catch block probably can't run either.
+</Callout>
+
+---
+
+## Checked vs Unchecked Exceptions
+
+This is the **most asked** exception handling question:
+
+**Checked exceptions** — the compiler FORCES you to handle them:
+```java
+// Won't compile without try/catch or throws
+FileReader reader = new FileReader("file.txt");  // FileNotFoundException is checked
+
+// Option 1: Catch it
+try {
+    FileReader reader = new FileReader("file.txt");
+} catch (FileNotFoundException e) {
+    System.err.println("File not found: " + e.getMessage());
+}
+
+// Option 2: Declare it
+public void readFile() throws FileNotFoundException {
+    FileReader reader = new FileReader("file.txt");
+}
+```
+
+**Unchecked exceptions** — the compiler does NOT force handling:
+```java
+// Compiles fine — no try/catch required
+int[] arr = new int[5];
+arr[10] = 1;  // ArrayIndexOutOfBoundsException at runtime
+
+String s = null;
+s.length();   // NullPointerException at runtime
+```
+
+### Why the Distinction?
+
+| Type | Philosophy | Example Scenario |
+|------|-----------|-----------------|
+| **Checked** | "This can fail through no fault of yours — network down, file missing. You MUST have a plan." | File I/O, database connections, network calls |
+| **Unchecked** | "This is a bug in YOUR code. Fix the code, don't catch the symptom." | Null pointer, index out of bounds, bad cast |
+
+<Callout type="info" title="Modern Debate">
+Many modern Java frameworks (Spring) and languages (Kotlin, Scala) avoid checked exceptions entirely. The argument: checked exceptions clutter code with try/catch blocks for rare failures, and callers often just wrap and rethrow them. Spring wraps all checked exceptions in unchecked `DataAccessException`, `RestClientException`, etc.
+</Callout>
+
+---
+
+## try / catch / finally
+
+<Playground
+  title="try-catch-finally Flow"
+  description="Understanding which blocks execute and in what order"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // Basic try-catch
+        try {
+            int result = 10 / 0;               // ArithmeticException
+            System.out.println("Won't print");
+        } catch (ArithmeticException e) {
+            System.out.println("Caught: " + e.getMessage());  // "/ by zero"
+        } finally {
+            System.out.println("Finally always runs");
+        }
+
+        System.out.println("---");
+
+        // Multiple catch blocks
+        try {
+            String s = null;
+            s.length();
+        } catch (NullPointerException e) {
+            System.out.println("Null pointer caught");
+        } catch (RuntimeException e) {
+            System.out.println("Runtime caught");  // Won't reach — more specific caught first
+        } catch (Exception e) {
+            System.out.println("Exception caught"); // Won't reach
+        }
+
+        System.out.println("---");
+
+        // finally runs even with return
+        System.out.println("Return test: " + testReturn());
+    }
+
+    static String testReturn() {
+        try {
+            return "from try";
+        } finally {
+            System.out.println("Finally runs before return!");
+            // If finally also returns, it OVERRIDES the try's return
+            // return "from finally";  // BAD — overrides try's return
+        }
+    }
+}`}
+/>
+
+### finally Block Rules
+
+- `finally` **always executes** — even if `try` has a `return`, `break`, `continue`, or exception
+- The **only exception**: `System.exit()` or JVM crash
+- If `finally` has a `return`, it **overrides** the `try` block's return value (never do this!)
+- If both `try` and `finally` throw, the `finally` exception **replaces** the `try` exception (the original is lost!)
+
+<Callout type="warning" title="Classic Interview Trap">
+"What happens if both catch and finally throw?" — The finally exception replaces the catch exception. The original exception is lost. This is why try-with-resources was invented — it keeps both exceptions using the **suppressed exception** mechanism.
+</Callout>
+
+---
+
+## Multi-catch Block (Java 7+)
+
+Catch multiple exception types in one block:
+
+```java
+// Before Java 7 — duplicated catch logic
+try {
+    // code
+} catch (IOException e) {
+    log(e);
+    throw new ServiceException(e);
+} catch (SQLException e) {
+    log(e);                           // Same logic duplicated!
+    throw new ServiceException(e);
+}
+
+// Java 7+ — multi-catch
+try {
+    // code
+} catch (IOException | SQLException e) {
+    log(e);
+    throw new ServiceException(e);
+}
+```
+
+**Rules:**
+- Separated by `|` (pipe)
+- The variable `e` is implicitly `final` — can't reassign
+- Can't catch a class and its subclass: `IOException | FileNotFoundException` is a compiler error (FileNotFoundException IS-A IOException)
+- The variable's type is the **common supertype** of all listed exceptions
+
+---
+
+## try-with-resources (Java 7+)
+
+Automatically closes resources when the block exits — replacing `finally` for resource cleanup:
+
+<Playground
+  title="try-with-resources"
+  description="Resources are auto-closed, even on exception — no more finally blocks for cleanup"
+  code={`import java.io.*;
+
+public class Main {
+    public static void main(String[] args) {
+        // OLD way — manual cleanup, error-prone
+        BufferedReader reader1 = null;
+        try {
+            reader1 = new BufferedReader(new FileReader("test.txt"));
+            System.out.println(reader1.readLine());
+        } catch (IOException e) {
+            System.out.println("Error: " + e.getMessage());
+        } finally {
+            if (reader1 != null) {
+                try {
+                    reader1.close();  // close() can also throw!
+                } catch (IOException e) {
+                    // Swallowed — original exception lost
+                }
+            }
+        }
+
+        // NEW way — try-with-resources (Java 7+)
+        try (BufferedReader reader = new BufferedReader(new FileReader("test.txt"))) {
+            System.out.println(reader.readLine());
+        } catch (IOException e) {
+            System.out.println("Error: " + e.getMessage());
+            // If close() also threw, it's in e.getSuppressed()
+        }
+
+        // Multiple resources — closed in REVERSE order
+        try (
+            FileInputStream fis = new FileInputStream("input.txt");
+            FileOutputStream fos = new FileOutputStream("output.txt")
+        ) {
+            fos.write(fis.readAllBytes());
+        } catch (IOException e) {
+            System.out.println("Error: " + e.getMessage());
+        }
+    }
+}`}
+/>
+
+**Requirements:**
+- Resource must implement `AutoCloseable` (or `Closeable`)
+- Resources are closed in **reverse declaration order**
+- If both the try block AND `close()` throw, the `close()` exception becomes a **suppressed exception** (accessible via `e.getSuppressed()`)
+- Java 9+: can use effectively final variables declared outside:
+
+```java
+BufferedReader reader = new BufferedReader(new FileReader("test.txt"));
+try (reader) {    // Java 9+ — effectively final variable
+    System.out.println(reader.readLine());
+}
+```
+
+---
+
+## throw vs throws
+
+```java
+// throw — THROWS an exception (creates and sends it)
+public void withdraw(double amount) {
+    if (amount <= 0) {
+        throw new IllegalArgumentException("Amount must be positive");  // throw the exception
+    }
+    if (amount > balance) {
+        throw new InsufficientFundsException("Not enough balance");     // throw the exception
+    }
+    balance -= amount;
+}
+
+// throws — DECLARES that a method CAN throw (part of method signature)
+public void readFile(String path) throws IOException, FileNotFoundException {
+    // Method might throw these — caller must handle
+    FileReader reader = new FileReader(path);
+}
+```
+
+| Keyword | Purpose | Where | What Follows |
+|---------|---------|-------|-------------|
+| `throw` | Creates and throws an exception | Inside method body | An exception object: `throw new Exception()` |
+| `throws` | Declares possible exceptions | Method signature | Exception class names: `throws IOException` |
+
+---
+
+## Common Exceptions Every Developer Must Know
+
+| Exception | Type | Common Cause |
+|-----------|------|-------------|
+| `NullPointerException` | Unchecked | Calling method on null reference |
+| `ArrayIndexOutOfBoundsException` | Unchecked | Array index < 0 or >= length |
+| `ClassCastException` | Unchecked | Invalid downcast |
+| `ArithmeticException` | Unchecked | Integer division by zero |
+| `NumberFormatException` | Unchecked | `Integer.parseInt("abc")` |
+| `IllegalArgumentException` | Unchecked | Method received invalid parameter |
+| `IllegalStateException` | Unchecked | Method called at wrong time |
+| `ConcurrentModificationException` | Unchecked | Modifying collection during for-each |
+| `StackOverflowError` | Error | Infinite recursion |
+| `OutOfMemoryError` | Error | Heap space exhausted |
+| `IOException` | Checked | File/network I/O failure |
+| `FileNotFoundException` | Checked | File doesn't exist |
+| `SQLException` | Checked | Database operation failure |
+| `ClassNotFoundException` | Checked | Class not on classpath |
+| `InterruptedException` | Checked | Thread interrupted during wait/sleep |
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Catching Exception blindly**
+```java
+// BAD — catches EVERYTHING including programming bugs
+try {
+    riskyCode();
+} catch (Exception e) {
+    // NullPointerException, ClassCastException also caught — bugs are hidden!
+}
+
+// GOOD — catch specific exceptions
+try {
+    riskyCode();
+} catch (IOException e) {
+    handleIOError(e);
+}
+```
+
+**2. Swallowing exceptions**
+```java
+// BAD — exception silently disappears
+try { riskyCode(); } catch (Exception e) { }
+
+// GOOD — at minimum, log it
+try { riskyCode(); } catch (IOException e) {
+    logger.error("Failed to process", e);
+    throw new ServiceException("Processing failed", e);  // Wrap and rethrow
+}
+```
+
+**3. Returning in finally overrides try's return**
+```java
+try {
+    return 1;
+} finally {
+    return 2;    // BAD — returns 2, not 1. try's return is lost.
+}
+```
+
+**4. catch order matters — specific before general**
+```java
+// Compiler error — FileNotFoundException is unreachable
+try { } catch (IOException e) { }
+      catch (FileNotFoundException e) { }  // Error! Already caught by IOException
+
+// Correct order — most specific first
+try { } catch (FileNotFoundException e) { }
+      catch (IOException e) { }
+```
+
+**5. Not preserving the original exception**
+```java
+// BAD — original stack trace lost
+catch (IOException e) {
+    throw new ServiceException("failed");           // Original cause is gone!
+}
+
+// GOOD — chain the original exception
+catch (IOException e) {
+    throw new ServiceException("failed", e);        // e is preserved as cause
+}
+```
+
+---
+
+## Comparisons
+
+| Feature | Checked | Unchecked |
+|---------|---------|-----------|
+| Superclass | `Exception` (not RuntimeException) | `RuntimeException` or `Error` |
+| Compiler enforces | Yes (must catch or declare) | No |
+| Represents | Recoverable conditions | Programming bugs or JVM failures |
+| Examples | `IOException`, `SQLException` | `NullPointerException`, `ClassCastException` |
+| Best practice | Catch and handle or wrap | Fix the code, don't catch |
+
+| Keyword | `throw` | `throws` |
+|---------|---------|----------|
+| Location | Inside method body | Method signature |
+| Purpose | Creates and throws exception | Declares possible exceptions |
+| Followed by | Exception instance | Exception class name(s) |
+| Multiple | One at a time | Comma-separated list |
+
+| Resource Cleanup | `finally` | try-with-resources |
+|------------------|-----------|-------------------|
+| Java version | 1.0+ | 7+ |
+| Closes resources | Manual | Automatic |
+| Multiple resources | Complex nesting | Simple declaration |
+| Exception in close() | Lost (replaces original) | Suppressed (preserved) |
+| Recommended | Legacy code only | Always for AutoCloseable |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What's the difference between checked and unchecked exceptions?"**
+
+> Checked exceptions extend `Exception` (not RuntimeException) and the compiler forces you to handle them — they represent recoverable failures like I/O errors. Unchecked exceptions extend `RuntimeException` and the compiler doesn't enforce handling — they represent bugs like null pointers that should be fixed in code. Errors extend `Error` and represent JVM failures you shouldn't catch.
+
+**Q2: "What happens if finally has a return statement?"**
+
+> The finally block's return overrides the try block's return. If try returns 1 and finally returns 2, the method returns 2. This also means if try throws an exception but finally returns, the exception is silently swallowed. Never return from finally.
+
+**Q3: "Why was try-with-resources introduced?"**
+
+> To solve two problems with manual resource cleanup: (1) Developers forget to close resources in finally, causing leaks. (2) If close() throws in finally, it replaces the original exception — losing the root cause. Try-with-resources auto-closes resources and uses suppressed exceptions to preserve both the original and the close() exception.
+
+**Q4: "Can you catch multiple exceptions in one catch block?"**
+
+> Yes, since Java 7. Use the multi-catch syntax: `catch (IOException | SQLException e)`. The exceptions must be unrelated — you can't catch a class and its subclass. The variable is implicitly final. The type is the common supertype.
+
+**Q5: "What is exception chaining?"**
+
+> Wrapping one exception inside another to preserve the original cause: `throw new ServiceException("msg", originalException)`. The caller sees the high-level exception, but `getCause()` returns the original. This preserves the full stack trace for debugging while presenting a clean API.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="Which of these is a checked exception?"
+  options={[
+    { text: "NullPointerException" },
+    { text: "IOException", correct: true, explanation: "IOException extends Exception (not RuntimeException), making it checked. The compiler forces you to catch it or declare it with throws. NullPointerException, ArrayIndexOutOfBoundsException, and ArithmeticException are all unchecked (extend RuntimeException)." },
+    { text: "ArrayIndexOutOfBoundsException" },
+    { text: "ArithmeticException" }
+  ]}
+/>
+
+<Quiz
+  question="What is the output? try { return 1; } finally { return 2; }"
+  options={[
+    { text: "1" },
+    { text: "2", correct: true, explanation: "finally's return OVERRIDES try's return. The method returns 2, not 1. If try had thrown an exception, finally's return would silently swallow it. Never put return statements in finally blocks." },
+    { text: "Compiler error" },
+    { text: "Throws an exception" }
+  ]}
+/>
+
+<Quiz
+  question="In try-with-resources, what happens if both the try block and close() throw?"
+  options={[
+    { text: "close()'s exception replaces the try's exception" },
+    { text: "The try's exception is thrown, close()'s exception is suppressed", correct: true, explanation: "Try-with-resources preserves the original exception from the try block and adds the close() exception as a suppressed exception. Access it via e.getSuppressed(). This is better than finally, where close()'s exception would replace the original." },
+    { text: "Both exceptions are thrown" },
+    { text: "The program crashes" }
+  ]}
+/>
+
+<Quiz
+  question="Why is catching Exception broadly a bad practice?"
+  options={[
+    { text: "It's slower than catching specific exceptions" },
+    { text: "It catches programming bugs (NPE, ClassCast) that should be fixed, not caught", correct: true, explanation: "catch (Exception e) catches EVERYTHING — including NullPointerException, ClassCastException, and other bugs. These should be fixed in code, not silently caught. Catching broadly hides bugs and makes debugging much harder." },
+    { text: "It causes memory leaks" },
+    { text: "It's deprecated since Java 9" }
+  ]}
+/>
+
+<Quiz
+  question="What order must catch blocks be in?"
+  options={[
+    { text: "Any order — the JVM checks all blocks" },
+    { text: "Most specific first, most general last", correct: true, explanation: "Catch blocks are checked top-to-bottom. If a general exception (IOException) comes before a specific one (FileNotFoundException), the specific one is unreachable — compiler error. Always order from most specific to most general." },
+    { text: "Most general first" },
+    { text: "Alphabetical order" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="exceptions"
+  cards={[
+    {
+      front: "Checked vs unchecked exceptions?",
+      back: "Checked (extends Exception, not RuntimeException): compiler forces handling. IOException, SQLException. Unchecked (extends RuntimeException): compiler doesn't enforce. NullPointerException, ClassCastException. Fix bugs, don't catch them."
+    },
+    {
+      front: "What does finally guarantee?",
+      back: "finally ALWAYS runs — even after return, break, continue, or exception. Only System.exit() or JVM crash prevents it. Never put return in finally — it overrides try's return and can swallow exceptions."
+    },
+    {
+      front: "Why use try-with-resources over finally?",
+      back: "Auto-closes resources (no forgetting). Handles close() exceptions as suppressed (no losing original). Cleaner syntax. Works with any AutoCloseable. Resources closed in reverse order."
+    },
+    {
+      front: "throw vs throws?",
+      back: "throw: inside method body, creates and throws an exception instance. throws: in method signature, declares what exceptions a method might throw. throw is an action, throws is a declaration."
+    },
+    {
+      front: "What is exception chaining?",
+      back: "Wrapping one exception in another: throw new ServiceException('msg', originalException). Preserves the original cause (getCause()). Keeps the full stack trace while presenting a clean API."
+    },
+    {
+      front: "What is multi-catch (Java 7+)?",
+      back: "catch (IOException | SQLException e) — handles multiple exception types in one block. Types must be unrelated (not parent-child). Variable is implicitly final. Eliminates duplicated catch logic."
+    },
+    {
+      front: "Should you catch Error?",
+      back: "No. Errors represent JVM-level failures (OutOfMemoryError, StackOverflowError). Your catch block likely can't execute properly if the JVM is broken. Let them propagate and crash — then fix the root cause."
+    },
+    {
+      front: "What are suppressed exceptions?",
+      back: "In try-with-resources, if both the try block and close() throw, the close() exception is added as 'suppressed' to the primary exception. Access via e.getSuppressed(). Solves the problem of lost exceptions in finally."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Checked = compiler forces handling; Unchecked = programming bugs** — catch checked exceptions or declare them. Fix unchecked exceptions in your code, don't catch the symptom.
+
+2. **Always use try-with-resources for `AutoCloseable`** — it auto-closes, preserves exceptions via suppression, and is cleaner than finally. There's no reason to use finally for resource cleanup in modern Java.
+
+3. **Never return from finally** — it overrides try's return and silently swallows exceptions. Never catch `Exception` broadly — it hides bugs.
+
+4. **Catch specific exceptions, most specific first** — `FileNotFoundException` before `IOException`. Never swallow exceptions — at minimum, log them. Chain exceptions to preserve the original cause.
+
+5. **Suppressed exceptions solve the "lost exception" problem** — in try-with-resources, if `close()` throws, it's suppressed (attached to the primary exception), not lost like in traditional finally blocks.

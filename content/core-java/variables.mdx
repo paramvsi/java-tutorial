@@ -1,0 +1,664 @@
+---
+title: "Variables"
+description: "Local, instance, static, final, transient, volatile — where variables live, how long they survive, and the scoping rules that catch everyone in interviews"
+topic: "core-java"
+order: 3
+difficulty: "beginner"
+estimatedMinutes: 22
+tags: ["variables", "local", "instance", "static", "final", "transient", "volatile", "scope", "shadowing"]
+---
+
+# Variables
+
+Variables seem simple until an interviewer asks: "What's the difference between a local variable, an instance variable, and a class variable?" Then follows up with: "When would you use `volatile`? What does `transient` do during serialization? Can you shadow a variable?" These aren't academic questions — they reveal whether you understand how the JVM manages memory and how multithreaded programs behave. Every variable you declare has a type, a scope, a lifetime, and a storage location. Get any of these wrong and you'll have bugs that only appear in production.
+
+---
+
+## Variable Categories
+
+Java has **three categories** of variables, determined by where you declare them:
+
+```
+┌──────────────────────────────────────────────────────────┐
+│  public class Employee {                                  │
+│                                                           │
+│    ┌─── STATIC (CLASS) VARIABLE ──────────────────────┐  │
+│    │  static int employeeCount = 0;                    │  │
+│    │  • One copy shared by ALL instances               │  │
+│    │  • Lives in Method Area (Metaspace)               │  │
+│    │  • Exists from class loading to JVM shutdown      │  │
+│    └──────────────────────────────────────────────────-┘  │
+│                                                           │
+│    ┌─── INSTANCE VARIABLE ────────────────────────────┐  │
+│    │  String name;                                     │  │
+│    │  double salary;                                   │  │
+│    │  • One copy PER OBJECT                            │  │
+│    │  • Lives on the Heap                              │  │
+│    │  • Exists from new() to garbage collection        │  │
+│    └──────────────────────────────────────────────────-┘  │
+│                                                           │
+│    void calculateBonus() {                                │
+│      ┌─── LOCAL VARIABLE ─────────────────────────────┐  │
+│      │  double bonus = salary * 0.1;                   │  │
+│      │  • Exists only inside this method               │  │
+│      │  • Lives on the Stack                           │  │
+│      │  • Destroyed when method returns                │  │
+│      └────────────────────────────────────────────────-┘  │
+│    }                                                      │
+│  }                                                        │
+└──────────────────────────────────────────────────────────┘
+```
+
+### Comparison Table
+
+| Feature | Local Variable | Instance Variable | Static Variable |
+|---------|---------------|-------------------|-----------------|
+| **Declared in** | Method, block, constructor | Class body (outside methods) | Class body with `static` |
+| **Stored in** | Stack | Heap (inside object) | Method Area (Metaspace) |
+| **Default value** | None (must initialize) | Type default (0, null, false) | Type default (0, null, false) |
+| **Lifetime** | Method execution | Object lifetime | Class lifetime (until JVM exits) |
+| **Copies** | One per method call | One per object | One per class (shared) |
+| **Access modifiers** | Not allowed | public, private, protected, default | public, private, protected, default |
+| **Thread safety** | Safe (stack-confined) | Not safe (shared via object) | Not safe (shared globally) |
+
+---
+
+## Local Variables
+
+Local variables are declared inside methods, constructors, or blocks. They live on the **stack** and are destroyed when the enclosing block exits.
+
+<Playground
+  title="Local Variable Rules"
+  description="Must be initialized before use — the compiler enforces this"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // Must initialize before use
+        int x;
+        // System.out.println(x);  // Compiler error: variable x might not have been initialized
+        x = 10;
+        System.out.println(x);     // OK — now initialized
+
+        // Conditional initialization — compiler tracks all paths
+        int y;
+        boolean condition = true;
+        if (condition) {
+            y = 1;
+        } else {
+            y = 2;
+        }
+        System.out.println(y);     // OK — both branches initialize y
+
+        // Block scope
+        {
+            int blockVar = 42;
+            System.out.println(blockVar);  // OK — in scope
+        }
+        // System.out.println(blockVar);   // Compiler error — out of scope
+
+        // Loop variable scope
+        for (int i = 0; i < 3; i++) {
+            System.out.println("i = " + i);
+        }
+        // System.out.println(i);          // Compiler error — i only exists in the for loop
+    }
+}`}
+/>
+
+**Key rules:**
+- **No default values** — must initialize before use (compiler error otherwise)
+- **No access modifiers** — you can't write `private int x = 5;` inside a method
+- **Can be `final`** — `final int x = 5;` prevents reassignment
+- **`var` (Java 10+)** — local type inference: `var list = new ArrayList<String>();`
+
+---
+
+## Instance Variables
+
+Instance variables belong to an **object**. Each object created with `new` gets its own copy.
+
+```java
+public class BankAccount {
+    // Instance variables — each account has its own copy
+    private String owner;         // default: null
+    private double balance;       // default: 0.0
+    private boolean isActive;     // default: false
+
+    public BankAccount(String owner, double balance) {
+        this.owner = owner;       // 'this' distinguishes instance var from parameter
+        this.balance = balance;
+        this.isActive = true;
+    }
+}
+
+// Two separate objects, two separate sets of variables
+BankAccount acc1 = new BankAccount("Alice", 1000);
+BankAccount acc2 = new BankAccount("Bob", 2000);
+// acc1.balance and acc2.balance are independent copies
+```
+
+**Key rules:**
+- **Get default values** — `0`, `0.0`, `false`, `null` depending on type
+- **Accessible by all methods** in the class (and outside, depending on access modifier)
+- **Live on the heap** — inside the object they belong to
+- **Use `this`** to disambiguate from local variables with the same name
+
+---
+
+## Static (Class) Variables
+
+Static variables belong to the **class**, not to any object. There's exactly one copy, shared by all instances.
+
+<Playground
+  title="Static vs Instance Variables"
+  description="Static = one shared copy. Instance = one copy per object."
+  code={`public class Main {
+    static int staticCount = 0;    // One copy for the entire class
+    int instanceCount = 0;          // One copy per object
+
+    Main() {
+        staticCount++;
+        instanceCount++;
+    }
+
+    public static void main(String[] args) {
+        Main obj1 = new Main();
+        Main obj2 = new Main();
+        Main obj3 = new Main();
+
+        System.out.println("Static count: " + staticCount);     // 3 (shared)
+        System.out.println("obj1 instance: " + obj1.instanceCount); // 1 (own copy)
+        System.out.println("obj2 instance: " + obj2.instanceCount); // 1 (own copy)
+        System.out.println("obj3 instance: " + obj3.instanceCount); // 1 (own copy)
+
+        // Access static via class name (preferred)
+        System.out.println("Via class: " + Main.staticCount);   // 3
+    }
+}`}
+/>
+
+**When to use static:**
+- **Constants:** `static final int MAX_RETRIES = 3;`
+- **Counters:** Tracking how many instances have been created
+- **Utility methods:** `Math.sqrt()`, `Integer.parseInt()` — no object state needed
+- **Singleton pattern:** `private static final Instance INSTANCE = new Instance();`
+
+<Callout type="warning" title="Common Mistake">
+Don't access static variables through instances: `obj1.staticCount`. It works but is misleading — it suggests `staticCount` belongs to `obj1` when it actually belongs to the class. Always use `Main.staticCount`. Most IDEs will warn about this.
+</Callout>
+
+---
+
+## Final Variables
+
+`final` means **assign once, never change**. But what "never change" means depends on the variable type:
+
+```java
+// Primitive — value can't change
+final int MAX = 100;
+// MAX = 200;             // Compiler error: cannot assign a value to final variable
+
+// Reference — reference can't change, but object contents CAN
+final List<String> list = new ArrayList<>();
+list.add("hello");         // OK — modifying the object
+list.add("world");         // OK — still the same list object
+// list = new ArrayList<>();  // Compiler error — can't point to a new object
+
+// Blank final — declared without value, assigned once in constructor
+class Config {
+    final String env;      // No value here
+    Config(String env) {
+        this.env = env;    // Must assign in EVERY constructor
+    }
+}
+```
+
+**Types of `final`:**
+
+| Type | Meaning | Example |
+|------|---------|---------|
+| Final local variable | Can't reassign after initialization | `final int x = 5;` |
+| Final instance variable | Must be set by end of constructor | `final String name;` (blank final) |
+| Final static variable | Class-level constant | `static final double PI = 3.14159;` |
+| Final method parameter | Parameter can't be reassigned inside method | `void process(final String input)` |
+
+<Callout type="tip" title="Interview Tip">
+"Does `final` make an object immutable?" — **No.** `final` prevents the *reference* from changing, not the *object*. A `final List` can still have elements added or removed. For true immutability, the class itself must be designed to be immutable (like `String`) — `final` fields, no setters, defensive copies.
+</Callout>
+
+---
+
+## Transient Variables
+
+`transient` tells the serialization mechanism to **skip this field** when converting an object to bytes:
+
+```java
+import java.io.Serializable;
+
+public class User implements Serializable {
+    private String username;              // Serialized
+    private transient String password;    // NOT serialized — security
+    private transient int loginCount;     // NOT serialized — runtime-only data
+
+    // After deserialization:
+    // username = "alice"
+    // password = null   (transient fields get default values)
+    // loginCount = 0    (default for int)
+}
+```
+
+**When to use `transient`:**
+- **Sensitive data:** passwords, tokens, encryption keys
+- **Derived fields:** values you can recalculate from other fields
+- **Non-serializable fields:** Logger, database connections, thread references
+- **Runtime-only state:** caches, temporary counters
+
+<Callout type="info" title="Note">
+`static` fields are also not serialized — serialization only saves instance state. So `static transient` is redundant (but valid).
+</Callout>
+
+---
+
+## Volatile Variables
+
+`volatile` solves a **visibility problem** in multithreaded code. Without it, one thread's changes to a variable might not be visible to other threads because of CPU caching.
+
+```
+WITHOUT volatile:
+┌──────────┐     ┌──────────┐
+│ Thread 1 │     │ Thread 2 │
+│ CPU Cache │     │ CPU Cache │
+│ flag=true │     │ flag=false│  ← Stale value! Never sees the update
+└─────┬────┘     └─────┬────┘
+      │                │
+      └──────┬─────────┘
+       ┌─────┴─────┐
+       │ Main Memory│
+       │ flag=true  │  ← Updated here but Thread 2 reads from its cache
+       └───────────-┘
+
+WITH volatile:
+┌──────────┐     ┌──────────┐
+│ Thread 1 │     │ Thread 2 │
+│  writes  │     │  reads   │
+└─────┬────┘     └─────┬────┘
+      │   ALWAYS goes   │
+      │   to/from main  │
+      │   memory         │
+      └──────┬──────────┘
+       ┌─────┴─────┐
+       │ Main Memory│
+       │ flag=true  │  ← Both threads see the same value
+       └───────────-┘
+```
+
+```java
+public class StoppableWorker {
+    private volatile boolean running = true;  // volatile ensures visibility
+
+    public void stop() {
+        running = false;  // Written in Thread 1
+    }
+
+    public void work() {
+        while (running) {  // Read in Thread 2 — sees the update immediately
+            // do work
+        }
+        System.out.println("Stopped.");
+    }
+}
+```
+
+**`volatile` guarantees:**
+- Every read comes from main memory (not CPU cache)
+- Every write goes to main memory immediately
+- Prevents instruction reordering around the volatile access
+
+**`volatile` does NOT guarantee:**
+- Atomicity — `volatile int count; count++;` is NOT thread-safe (it's read-modify-write)
+- Use `AtomicInteger` or `synchronized` for compound operations
+
+<Callout type="tip" title="Interview Tip">
+"When would you use `volatile` instead of `synchronized`?" — Use `volatile` for simple boolean flags or single-write/read scenarios where only one thread writes. Use `synchronized` (or `Atomic*`) when you need compound operations like check-then-act or increment. `volatile` is lighter — no locking — but it only guarantees visibility, not atomicity.
+</Callout>
+
+---
+
+## Variable Scope and Lifetime
+
+**Scope** = where the variable is accessible in code.
+**Lifetime** = how long the variable exists in memory.
+
+```java
+public class ScopeExample {
+    static int classLevel = 1;            // Scope: entire class. Lifetime: class loading → JVM exit
+    int instanceLevel = 2;                // Scope: entire class (non-static). Lifetime: new → GC
+
+    void method(int paramLevel) {         // Scope: method body. Lifetime: method call → return
+        int methodLevel = 3;              // Scope: method body. Lifetime: method call → return
+
+        for (int loopLevel = 0; loopLevel < 5; loopLevel++) {
+            // Scope: this for loop only
+            int blockLevel = 4;           // Scope: this loop body only
+        }
+        // loopLevel and blockLevel are gone here
+
+        if (true) {
+            int ifLevel = 5;              // Scope: this if block only
+        }
+        // ifLevel is gone here
+    }
+    // paramLevel and methodLevel are gone here
+}
+```
+
+**Scope rules:**
+1. A variable is visible from its declaration to the end of its enclosing block `{}`
+2. Inner blocks can see outer variables, but not vice versa
+3. You cannot redeclare a variable with the same name in an inner scope (unlike C/C++)
+
+```java
+void example() {
+    int x = 10;
+    {
+        // int x = 20;  // Compiler error in Java! Can't redeclare x in inner block
+        // (This is allowed in C/C++ — Java prevents it to avoid bugs)
+    }
+}
+```
+
+---
+
+## Variable Shadowing
+
+**Shadowing** occurs when a variable in an inner scope has the **same name** as one in an outer scope. The inner variable "hides" the outer one:
+
+<Playground
+  title="Variable Shadowing"
+  description="Local variables and parameters shadow instance variables"
+  code={`public class Main {
+    int value = 100;                 // Instance variable
+
+    void demonstrate(int value) {    // Parameter shadows instance variable
+        System.out.println(value);   // Prints parameter (e.g., 42)
+        System.out.println(this.value); // Prints instance variable (100)
+
+        // Local variable would shadow parameter (but Java won't let you)
+        // int value = 999;          // Compiler error — can't redeclare parameter
+    }
+
+    static int x = 10;
+
+    static void staticShadow() {
+        int x = 20;                  // Local shadows static
+        System.out.println(x);      // 20 (local)
+        System.out.println(Main.x); // 10 (static, via class name)
+    }
+
+    public static void main(String[] args) {
+        Main obj = new Main();
+        obj.demonstrate(42);
+        staticShadow();
+    }
+}`}
+/>
+
+**Shadowing rules:**
+- Method parameters shadow instance variables (use `this.varName` to access instance variable)
+- Local variables shadow static variables (use `ClassName.varName` to access static variable)
+- Subclass fields shadow superclass fields (use `super.varName` — this is called **hiding**, not overriding)
+- **You cannot shadow a local variable with another local variable in a nested block** — this is a Java-specific restriction
+
+<Callout type="warning" title="Common Mistake">
+Forgetting `this` in constructors and setters is the #1 shadowing bug:
+```java
+public Person(String name) {
+    name = name;        // Bug! Assigns parameter to itself. Instance variable unchanged.
+    this.name = name;   // Correct! Assigns parameter to instance variable.
+}
+```
+</Callout>
+
+---
+
+## Variable Initialization
+
+### Initialization Order
+
+When an object is created, initialization happens in a specific order:
+
+```java
+public class InitOrder {
+    // 1. Static variables and static blocks (once, when class is first loaded)
+    static int staticVar = initStatic();       // Step 1a
+    static { System.out.println("Static block"); }  // Step 1b
+
+    // 2. Instance variables and instance blocks (each time new is called)
+    int instanceVar = initInstance();           // Step 2a
+    { System.out.println("Instance block"); }  // Step 2b
+
+    // 3. Constructor runs last
+    InitOrder() {
+        System.out.println("Constructor");     // Step 3
+    }
+
+    static int initStatic() { System.out.println("Static var init"); return 1; }
+    int initInstance() { System.out.println("Instance var init"); return 2; }
+}
+
+// Output when new InitOrder() is called:
+// Static var init        (only first time)
+// Static block           (only first time)
+// Instance var init
+// Instance block
+// Constructor
+```
+
+<Callout type="tip" title="Interview Tip">
+The initialization order question comes up frequently: Static members → Instance members → Constructor. Static initialization runs ONCE when the class is first loaded. Instance initialization runs EVERY time you create an object. The constructor always runs last.
+</Callout>
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Using uninitialized local variables**
+```java
+int x;
+if (someCondition) { x = 10; }
+System.out.println(x);  // Compiler error — x might not be initialized
+// Fix: initialize at declaration: int x = 0;
+```
+
+**2. Forgetting `this` with shadowed names**
+```java
+void setName(String name) {
+    name = name;        // Bug — does nothing
+    this.name = name;   // Correct
+}
+```
+
+**3. Thinking `final` means immutable**
+```java
+final List<String> list = new ArrayList<>();
+list.add("still mutable!");  // This works — final only locks the reference
+```
+
+**4. Using `volatile` for compound operations**
+```java
+volatile int count = 0;
+count++;  // NOT thread-safe — this is read + increment + write (3 operations)
+// Use AtomicInteger instead
+```
+
+**5. Confusing `static` scope in inner classes**
+```java
+public class Outer {
+    int x = 10;
+    static class StaticInner {
+        void method() {
+            // System.out.println(x);  // Error — static inner can't access instance vars
+        }
+    }
+    class Inner {
+        void method() {
+            System.out.println(x);      // OK — non-static inner can access
+        }
+    }
+}
+```
+
+---
+
+## Comparisons
+
+| Question | `final` | `static` | `volatile` | `transient` |
+|----------|---------|----------|-----------|------------|
+| What it controls | Reassignment | Ownership | Memory visibility | Serialization |
+| Applied to | Variables, methods, classes | Variables, methods, blocks, classes | Instance variables only | Instance variables only |
+| Thread-related? | No | No | Yes | No |
+| Default value? | No (must initialize) | Yes | Yes | Yes (after deserialization) |
+| Common use | Constants, immutable refs | Shared state, utilities | Boolean flags across threads | Passwords, caches |
+
+| Scenario | Best Choice |
+|----------|-------------|
+| Value shared across all instances | `static` |
+| Value never changes after assignment | `final` |
+| Value must always be fresh across threads | `volatile` |
+| Value should not be saved to disk/network | `transient` |
+| Thread-safe counter | `AtomicInteger` (not `volatile`) |
+| Class-level constant | `static final` |
+| Configuration loaded once | `final` (blank final, set in constructor) |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What's the difference between local, instance, and static variables?"**
+
+> Local variables live on the stack within a method — no default value, must be initialized, destroyed when the method returns. Instance variables live on the heap inside each object — one copy per instance, get type defaults. Static variables live in the Method Area — one copy per class, shared by all instances, exist from class loading until JVM shutdown.
+
+**Q2: "Can a `final` variable be changed?"**
+
+> The reference can't be reassigned, but the object it points to can be mutated. `final List list = new ArrayList<>(); list.add("item");` is valid — we're modifying the list, not reassigning the reference. For true immutability, the class must prevent mutation internally, like `String` does.
+
+**Q3: "When would you use `volatile`?"**
+
+> For simple visibility guarantees between threads — typically boolean flags like a `running` flag that one thread sets and another reads. It's lighter than `synchronized` because there's no locking. But it doesn't help with compound operations like `count++` — for those, use `AtomicInteger` or `synchronized`.
+
+**Q4: "What happens to transient fields during deserialization?"**
+
+> They get their type's default value — `null` for objects, `0` for numbers, `false` for booleans. If you need custom behavior, implement `readObject()` to reconstruct transient fields from other serialized data.
+
+**Q5: "What is the initialization order when creating an object?"**
+
+> First, static variables and static initializer blocks run (once, when the class is loaded). Then, instance variables and instance initializer blocks run (in source code order). Finally, the constructor runs. This order is guaranteed by the JLS.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What is the default value of an uninitialized instance variable of type String?"
+  options={[
+    { text: "Empty string \"\"" },
+    { text: "null", correct: true, explanation: "Reference type instance variables default to null. Only local variables have no default and must be explicitly initialized. Primitives default to 0/false depending on type." },
+    { text: "Compiler error" },
+    { text: "\"null\" (the string)" }
+  ]}
+/>
+
+<Quiz
+  question="What does 'volatile' guarantee?"
+  options={[
+    { text: "Thread-safe increment operations" },
+    { text: "That the variable is stored in main memory and every read/write bypasses CPU caches", correct: true, explanation: "volatile ensures visibility — reads always come from main memory, writes go to main memory immediately. It does NOT ensure atomicity. count++ on a volatile variable is still a race condition because it's three operations: read, increment, write." },
+    { text: "That only one thread can access the variable at a time" },
+    { text: "That the variable is immutable" }
+  ]}
+/>
+
+<Quiz
+  question="What is the output? final List<String> list = new ArrayList<>(); list.add('hello'); System.out.println(list.size());"
+  options={[
+    { text: "Compiler error — final list can't be modified" },
+    { text: "0" },
+    { text: "1", correct: true, explanation: "final prevents the REFERENCE from being reassigned (list = new ArrayList<>() would fail). It does NOT prevent the object itself from being modified. add() modifies the object's contents, which is allowed." },
+    { text: "Runtime exception" }
+  ]}
+/>
+
+<Quiz
+  question="In what order do these execute? static block, instance block, constructor, static variable init, instance variable init"
+  options={[
+    { text: "Constructor → instance block → static block" },
+    { text: "Static var init → static block → instance var init → instance block → constructor", correct: true, explanation: "Static members initialize first (once when class loads): static variables, then static blocks in source order. Then instance members: instance variables, then instance blocks in source order. Constructor runs last." },
+    { text: "Instance block → constructor → static block" },
+    { text: "Static block → constructor → instance block" }
+  ]}
+/>
+
+<Quiz
+  question="What happens to a transient field when an object is deserialized?"
+  options={[
+    { text: "It retains its original value" },
+    { text: "It throws an exception" },
+    { text: "It gets the type's default value (null, 0, false)", correct: true, explanation: "Transient fields are skipped during serialization. When the object is deserialized, transient fields are initialized to their type's default value — null for references, 0 for numbers, false for booleans. If you need custom initialization, override readObject()." },
+    { text: "It is removed from the class" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="core-java"
+  cards={[
+    {
+      front: "Where do local, instance, and static variables live in memory?",
+      back: "Local → Stack (per method call). Instance → Heap (inside the object). Static → Method Area / Metaspace (one per class, shared)."
+    },
+    {
+      front: "Do local variables have default values?",
+      back: "No. Using an uninitialized local variable is a compile-time error. Only instance variables and static variables get defaults (0, null, false)."
+    },
+    {
+      front: "Does 'final' make an object immutable?",
+      back: "No. 'final' prevents the REFERENCE from being reassigned. The object itself can still be mutated (e.g., final List can still have items added). For immutability, the class must be designed immutable."
+    },
+    {
+      front: "What does 'volatile' do?",
+      back: "Ensures memory visibility between threads — every read comes from main memory, every write goes to main memory. Does NOT ensure atomicity. Use AtomicInteger for thread-safe increments."
+    },
+    {
+      front: "What does 'transient' do?",
+      back: "Tells the serialization mechanism to skip this field. After deserialization, transient fields have their type's default value (null, 0, false). Used for passwords, caches, non-serializable objects."
+    },
+    {
+      front: "What is the initialization order when creating an object?",
+      back: "1. Static variables + static blocks (once, at class loading). 2. Instance variables + instance blocks (each new). 3. Constructor (last). All within each group run in source code order."
+    },
+    {
+      front: "What is variable shadowing?",
+      back: "When a variable in an inner scope has the same name as one in an outer scope. The inner one 'hides' the outer. Use 'this.name' for instance vars or 'ClassName.name' for static vars to access the hidden variable."
+    },
+    {
+      front: "volatile vs synchronized — when to use which?",
+      back: "volatile: simple flag reads/writes, one writer thread, visibility only. synchronized: compound operations (check-then-act, increment), mutual exclusion, multiple writers. volatile is lighter but weaker."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Three storage locations**: Local variables → stack (fast, thread-safe). Instance variables → heap (per object). Static variables → Method Area (one per class, shared).
+
+2. **Local variables have no defaults** — the compiler forces initialization. Instance and static variables get `0`, `null`, or `false`.
+
+3. **`final` locks the reference, not the object** — a `final List` can still have items added. For true immutability, the class must prevent mutation.
+
+4. **`volatile` is for visibility, not atomicity** — it ensures threads see the latest value, but `count++` is still a race condition. Use `AtomicInteger` for compound operations.
+
+5. **Initialization order is Static → Instance → Constructor** — static runs once at class load, instance runs per `new`, constructor runs last. This is a guaranteed JLS order.

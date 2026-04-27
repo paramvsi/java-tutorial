@@ -1,0 +1,568 @@
+---
+title: "Generics"
+description: "Type safety, type erasure, bounded wildcards, PECS principle, generic methods, and the restrictions that trip up even experienced developers"
+topic: "generics"
+order: 1
+difficulty: "intermediate"
+estimatedMinutes: 25
+tags: ["generics", "type-erasure", "wildcards", "PECS", "bounded-types", "type-parameters", "raw-types"]
+---
+
+# Generics
+
+Generics let you write type-safe code that works with any type. They seem simple — `List<String>` — until an interviewer asks: "What is type erasure?" "What's the difference between `<? extends T>` and `<? super T>`?" "Why can't you create a generic array?" These questions reveal whether you understand that generics are a **compile-time feature** that disappears at runtime. The PECS principle (Producer Extends, Consumer Super) alone can win you a round of interviews.
+
+---
+
+## What Are Generics?
+
+Generics add **compile-time type safety** to collections and classes:
+
+```java
+// Without generics (Java 1.4) — runtime errors
+List list = new ArrayList();
+list.add("hello");
+list.add(42);                            // No error at compile time
+String s = (String) list.get(1);         // ClassCastException at RUNTIME!
+
+// With generics (Java 5+) — compile-time errors
+List<String> list = new ArrayList<>();
+list.add("hello");
+// list.add(42);                         // Compiler error! Type safety enforced
+String s = list.get(0);                  // No cast needed
+```
+
+**Benefits:**
+- **Type safety** — errors caught at compile time, not runtime
+- **No casting** — compiler knows the type
+- **Code reuse** — write once, use with any type
+
+---
+
+## Type Parameters
+
+Convention for type parameter names:
+
+| Parameter | Convention | Example |
+|-----------|-----------|---------|
+| `T` | Type | `class Box<T>` |
+| `E` | Element | `interface List<E>` |
+| `K` | Key | `interface Map<K, V>` |
+| `V` | Value | `interface Map<K, V>` |
+| `N` | Number | `class Calculator<N extends Number>` |
+| `R` | Return type | `interface Function<T, R>` |
+
+---
+
+## Generic Classes
+
+<Playground
+  title="Generic Class — Type-Safe Container"
+  description="A class that works with any type, with compile-time safety"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // Pair of different types
+        Pair<String, Integer> nameAge = new Pair<>("Alice", 30);
+        System.out.println(nameAge.getFirst() + " is " + nameAge.getSecond());
+
+        // Type inference (diamond operator)
+        Pair<Double, Double> point = new Pair<>(3.5, 4.2);
+        System.out.println("Point: " + point.getFirst() + ", " + point.getSecond());
+    }
+}
+
+class Pair<A, B> {
+    private final A first;
+    private final B second;
+
+    Pair(A first, B second) {
+        this.first = first;
+        this.second = second;
+    }
+
+    A getFirst() { return first; }
+    B getSecond() { return second; }
+
+    @Override
+    public String toString() {
+        return "(" + first + ", " + second + ")";
+    }
+}`}
+/>
+
+---
+
+## Generic Methods
+
+A method can have its own type parameters independent of the class:
+
+```java
+public class Utils {
+    // Generic method — <T> declares the type parameter
+    public static <T> T firstOrDefault(List<T> list, T defaultValue) {
+        return list.isEmpty() ? defaultValue : list.get(0);
+    }
+
+    // Multiple type parameters
+    public static <K, V> Map<K, V> mapOf(K key, V value) {
+        Map<K, V> map = new HashMap<>();
+        map.put(key, value);
+        return map;
+    }
+
+    // Type inference — compiler figures out T
+    String name = Utils.firstOrDefault(List.of("Alice", "Bob"), "Unknown");
+    Integer num = Utils.firstOrDefault(List.of(1, 2, 3), 0);
+}
+```
+
+**Generic constructors:**
+```java
+class Container<T> {
+    private T value;
+
+    // Generic constructor with additional type parameter
+    <U extends T> Container(U value) {
+        this.value = value;
+    }
+}
+```
+
+---
+
+## Bounded Type Parameters
+
+### Upper Bound — `<T extends X>`
+
+Restricts T to X or its subtypes:
+
+```java
+// T must be a Number or subclass (Integer, Double, Long, etc.)
+public static <T extends Number> double sum(List<T> list) {
+    double total = 0;
+    for (T num : list) {
+        total += num.doubleValue();  // Can call Number methods on T
+    }
+    return total;
+}
+
+sum(List.of(1, 2, 3));       // Works — Integer extends Number
+sum(List.of(1.5, 2.5));      // Works — Double extends Number
+// sum(List.of("a", "b"));   // Compiler error — String doesn't extend Number
+```
+
+### Multiple Bounds
+
+```java
+// T must implement both Comparable AND Serializable
+public static <T extends Comparable<T> & Serializable> T max(T a, T b) {
+    return a.compareTo(b) > 0 ? a : b;
+}
+
+// Class bound must come first, then interfaces
+// <T extends MyClass & Interface1 & Interface2>
+```
+
+---
+
+## Wildcards
+
+### Unbounded Wildcard — `<?>`
+
+"Any type" — when you don't care about the specific type:
+
+```java
+public static void printList(List<?> list) {
+    for (Object item : list) {
+        System.out.println(item);
+    }
+    // Can't add to List<?> (except null) — don't know the type
+    // list.add("hello");  // Compiler error!
+}
+
+printList(List.of(1, 2, 3));       // OK
+printList(List.of("a", "b"));      // OK
+```
+
+### Upper Bounded Wildcard — `<? extends T>` (Producer)
+
+"T or any subtype" — for **reading** from the collection:
+
+```java
+// Can read as Number, can't add (except null)
+public static double sum(List<? extends Number> list) {
+    double total = 0;
+    for (Number num : list) {     // Safe to read as Number
+        total += num.doubleValue();
+    }
+    // list.add(1);               // Compiler error! Can't add — might be List<Double>
+    return total;
+}
+
+sum(List.of(1, 2, 3));           // List<Integer> — OK
+sum(List.of(1.5, 2.5));          // List<Double> — OK
+```
+
+### Lower Bounded Wildcard — `<? super T>` (Consumer)
+
+"T or any supertype" — for **writing** to the collection:
+
+```java
+// Can add Integer, reads come out as Object
+public static void addNumbers(List<? super Integer> list) {
+    list.add(1);                  // Safe — Integer or supertype can hold Integer
+    list.add(2);
+    // Integer n = list.get(0);   // Compiler error! Might be List<Object>
+    Object obj = list.get(0);     // OK — always safe to read as Object
+}
+
+addNumbers(new ArrayList<Integer>());  // OK
+addNumbers(new ArrayList<Number>());   // OK — Number is a supertype of Integer
+addNumbers(new ArrayList<Object>());   // OK — Object is a supertype of Integer
+```
+
+---
+
+## PECS — Producer Extends, Consumer Super
+
+The **most important generics principle** for interviews:
+
+```
+PECS: Producer Extends, Consumer Super
+
+If the collection PRODUCES values (you READ from it): use <? extends T>
+If the collection CONSUMES values (you WRITE to it):  use <? super T>
+If you both read AND write:                           use <T> (no wildcard)
+```
+
+<Playground
+  title="PECS in Action"
+  description="The copy method reads from src (producer) and writes to dest (consumer)"
+  code={`import java.util.*;
+
+public class Main {
+    // src PRODUCES elements → ? extends T
+    // dest CONSUMES elements → ? super T
+    static <T> void copy(List<? extends T> src, List<? super T> dest) {
+        for (T item : src) {
+            dest.add(item);
+        }
+    }
+
+    public static void main(String[] args) {
+        List<Integer> ints = List.of(1, 2, 3);
+        List<Number> nums = new ArrayList<>();
+
+        copy(ints, nums);  // Integer extends Number → valid
+        System.out.println(nums);  // [1, 2, 3]
+
+        List<Object> objs = new ArrayList<>();
+        copy(ints, objs);  // Integer extends Object → valid
+        System.out.println(objs);  // [1, 2, 3]
+    }
+}`}
+/>
+
+**Real-world example — `Collections.copy()`:**
+```java
+// From JDK source
+public static <T> void copy(List<? super T> dest, List<? extends T> src) {
+    // src is a PRODUCER (read from it) → extends
+    // dest is a CONSUMER (write to it) → super
+}
+```
+
+<Callout type="tip" title="Interview Tip">
+If asked "What is PECS?", say: "Producer Extends, Consumer Super. If a method parameter produces values that I read, I use `<? extends T>` — I know they're at least T. If it consumes values that I write, I use `<? super T>` — I know it can hold at least T. This is how `Collections.copy()` works — the source extends T, the destination is super T."
+</Callout>
+
+---
+
+## Type Erasure
+
+Generics are a **compile-time feature**. At runtime, all generic type information is **erased**:
+
+```java
+// What you write
+List<String> strings = new ArrayList<>();
+List<Integer> ints = new ArrayList<>();
+
+// What exists at runtime (after erasure)
+List strings = new ArrayList();    // Just raw List
+List ints = new ArrayList();       // Same raw List
+
+// They're the same class at runtime!
+System.out.println(strings.getClass() == ints.getClass());  // true
+System.out.println(strings.getClass());  // class java.util.ArrayList
+```
+
+**What erasure does:**
+1. Removes type parameters: `List<String>` → `List`
+2. Replaces `T` with `Object` (or the bound if bounded): `T extends Number` → `Number`
+3. Inserts casts: `list.get(0)` → `(String) list.get(0)`
+4. Generates bridge methods for covariant overriding
+
+**Why erasure exists:** Backward compatibility. Java 5 generics had to work with Java 1.4 bytecode. Erasing types at compile time means the JVM didn't need changes.
+
+---
+
+## Generic Restrictions
+
+Because of type erasure, several operations are **impossible**:
+
+```java
+// 1. Cannot create instances of type parameters
+public <T> T create() {
+    // return new T();        // Compiler error! T is erased to Object
+    // Workaround: pass Class<T>
+    // return clazz.getDeclaredConstructor().newInstance();
+}
+
+// 2. Cannot create generic arrays
+// T[] arr = new T[10];      // Compiler error!
+// Workaround:
+@SuppressWarnings("unchecked")
+T[] arr = (T[]) new Object[10];
+
+// 3. Cannot use instanceof with parameterized types
+// if (obj instanceof List<String>) { }  // Compiler error!
+if (obj instanceof List<?>) { }           // OK — unbounded wildcard
+
+// 4. Cannot use primitives as type parameters
+// List<int> list = ...;     // Compiler error! Use List<Integer>
+
+// 5. Cannot have static fields of type parameter
+class Box<T> {
+    // static T value;        // Error! T is per-instance, static is per-class
+    static Object value;      // OK
+}
+
+// 6. Cannot catch or throw type parameters
+// catch (T e) { }           // Error!
+```
+
+<Callout type="warning" title="Why No Generic Arrays?">
+Arrays are **covariant** (`String[]` IS-A `Object[]`) and checked at runtime. Generics are **invariant** (`List<String>` is NOT `List<Object>`) and checked at compile time. Combining them would break type safety:
+```java
+// If this were allowed:
+List<String>[] arr = new List<String>[10];
+Object[] objArr = arr;                    // Array covariance allows this
+objArr[0] = List.of(42);                  // No ArrayStoreException! (type erased)
+String s = arr[0].get(0);                // ClassCastException at runtime!
+```
+</Callout>
+
+---
+
+## Raw Types
+
+Using a generic class without type parameters — **avoid in new code**:
+
+```java
+// Raw type — no type safety
+List rawList = new ArrayList();
+rawList.add("hello");
+rawList.add(42);                          // No compile error
+String s = (String) rawList.get(1);       // ClassCastException at runtime!
+
+// Parameterized type — type-safe
+List<String> typedList = new ArrayList<>();
+// typedList.add(42);                     // Compile error — caught early
+```
+
+Raw types exist only for backward compatibility with pre-Java 5 code. The compiler warns about their use.
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. `List<Object>` is NOT a supertype of `List<String>`**
+```java
+List<String> strings = new ArrayList<>();
+// List<Object> objects = strings;  // Compiler error! Generics are invariant
+List<?> any = strings;              // OK — wildcard is compatible
+```
+
+**2. Cannot add to `List<? extends T>`**
+```java
+List<? extends Number> nums = List.of(1, 2, 3);
+// nums.add(42);          // Error! Might be List<Double> — can't add Integer
+Number n = nums.get(0);   // OK — reading is safe
+```
+
+**3. Type erasure means no runtime type info**
+```java
+// These are the same class at runtime
+List<String> a = new ArrayList<>();
+List<Integer> b = new ArrayList<>();
+a.getClass() == b.getClass();  // true — both are just ArrayList
+```
+
+**4. Generic arrays are not allowed**
+```java
+// List<String>[] arr = new List<String>[10];  // Error!
+@SuppressWarnings("unchecked")
+List<String>[] arr = (List<String>[]) new List<?>[10];  // Workaround (unsafe)
+// Better: use List<List<String>> instead
+```
+
+**5. Autoboxing required for primitives**
+```java
+// List<int> nums = ...;    // Error! Primitives not allowed
+List<Integer> nums = new ArrayList<>();  // Must use wrapper
+nums.add(5);               // Autoboxing: int → Integer
+int n = nums.get(0);       // Unboxing: Integer → int (NPE if null!)
+```
+
+---
+
+## Comparisons
+
+| Feature | `List<String>` | `List<Object>` | `List<?>` | `List<? extends Object>` |
+|---------|---------------|---------------|-----------|--------------------------|
+| Add String | Yes | Yes | No | No |
+| Add Object | No | Yes | No | No |
+| Add null | Yes | Yes | Yes | Yes |
+| Read as String | Yes | No (cast needed) | No (Object) | No (Object) |
+| Accept `List<String>` | Yes | No | Yes | Yes |
+
+| Concept | Arrays | Generics |
+|---------|--------|----------|
+| Variance | Covariant (`String[]` IS-A `Object[]`) | Invariant (`List<String>` is NOT `List<Object>`) |
+| Type check | Runtime (`ArrayStoreException`) | Compile time (compiler error) |
+| Reified | Yes (type info at runtime) | No (type erasure) |
+| Primitives | Yes (`int[]`) | No (`List<int>` invalid) |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What is type erasure?"**
+
+> At compile time, the Java compiler removes all generic type information. `List<String>` becomes `List`, type parameter `T` becomes `Object` (or its bound). The compiler inserts casts where needed. This was done for backward compatibility with pre-Java 5 code. The consequence: you can't use `instanceof` with parameterized types, create generic arrays, or get type information at runtime.
+
+**Q2: "What is PECS?"**
+
+> Producer Extends, Consumer Super. If a method parameter produces values you read, use `<? extends T>` — you know they're at least T. If it consumes values you write, use `<? super T>` — it can hold at least T. Example: `Collections.copy(List<? super T> dest, List<? extends T> src)` — src produces, dest consumes.
+
+**Q3: "Why can't you create a generic array (`new T[]`)?"**
+
+> Because of type erasure — at runtime, `T` is erased to `Object`, so `new T[10]` would create `Object[10]`. Arrays are reified (they know their type at runtime) and covariant. If generic arrays were allowed, you could bypass type safety through array covariance, leading to `ClassCastException` at runtime.
+
+**Q4: "What's the difference between `<T extends Number>` and `<? extends Number>`?"**
+
+> `<T extends Number>` declares a type parameter T — you can reference T throughout the method and know the exact type. `<? extends Number>` is a wildcard — you don't have a name for the type and can't reference it. Use `T` when you need the type in multiple places (e.g., return it). Use `?` when you just need to accept "some subtype of Number."
+
+**Q5: "Why are generics invariant?"**
+
+> If `List<String>` were a subtype of `List<Object>`, you could add an `Integer` to a `List<String>` via the `List<Object>` reference — breaking type safety. Arrays allow this (covariance) and catch it at runtime with `ArrayStoreException`. Generics prevent it at compile time with invariance, which is safer.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What does PECS stand for?"
+  options={[
+    { text: "Produce Elements, Consume Safely" },
+    { text: "Producer Extends, Consumer Super", correct: true, explanation: "If the generic collection PRODUCES values (you read from it), use ? extends T. If it CONSUMES values (you write to it), use ? super T. This is how Collections.copy() is designed." },
+    { text: "Parameter Exclusion, Class Safety" },
+    { text: "Public Extends, Checked Super" }
+  ]}
+/>
+
+<Quiz
+  question="What happens to List<String> at runtime due to type erasure?"
+  options={[
+    { text: "It stays as List<String>" },
+    { text: "It becomes raw List — generic type info is removed", correct: true, explanation: "Type erasure removes all generic type information at compile time. At runtime, List<String> and List<Integer> are both just List. The compiler inserts casts, but the JVM has no knowledge of the type parameter." },
+    { text: "It becomes List<Object>" },
+    { text: "It throws a ClassNotFoundException" }
+  ]}
+/>
+
+<Quiz
+  question="Can you add an Integer to List<? extends Number>?"
+  options={[
+    { text: "Yes — Integer extends Number" },
+    { text: "No — the compiler doesn't know the actual type, so adding is unsafe", correct: true, explanation: "List<? extends Number> could be List<Double>. Adding an Integer to a List<Double> would break type safety. The compiler prevents all add operations (except null) on ? extends. You can only READ from it." },
+    { text: "Yes — but only via autoboxing" },
+    { text: "Only if you cast first" }
+  ]}
+/>
+
+<Quiz
+  question="Why can't you write new T[10] in a generic method?"
+  options={[
+    { text: "Arrays don't support generics at all" },
+    { text: "T is erased to Object at runtime, so it would create Object[], not T[]", correct: true, explanation: "Due to type erasure, T becomes Object at runtime. new T[10] would be new Object[10], which isn't actually a T[]. Arrays are reified (know their type at runtime), so this mismatch would break type safety." },
+    { text: "It's just not implemented yet" },
+    { text: "Performance reasons" }
+  ]}
+/>
+
+<Quiz
+  question="Is List<String> a subtype of List<Object>?"
+  options={[
+    { text: "Yes — String extends Object, so List<String> extends List<Object>" },
+    { text: "No — generics are invariant, not covariant", correct: true, explanation: "Generics are invariant: List<String> is NOT a subtype of List<Object>. If it were, you could add an Integer through the List<Object> reference, breaking the List<String> type safety. Use List<? extends Object> or List<?> to accept any List." },
+    { text: "Yes — but only for immutable lists" },
+    { text: "Depends on the implementation" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="generics"
+  cards={[
+    {
+      front: "What is type erasure?",
+      back: "Compiler removes all generic type info at compile time. List<String> → List. T → Object (or bound). Casts are inserted. Done for backward compatibility with pre-Java 5. Consequence: no instanceof, no new T[], no runtime type info."
+    },
+    {
+      front: "What is PECS?",
+      back: "Producer Extends, Consumer Super. Read from collection → ? extends T (safe to read as T). Write to collection → ? super T (safe to add T). Both read and write → use T (no wildcard)."
+    },
+    {
+      front: "Why are generics invariant?",
+      back: "If List<String> were a subtype of List<Object>, you could add Integer via the Object reference → type safety broken. Arrays are covariant (and check at runtime). Generics are invariant (and check at compile time — safer)."
+    },
+    {
+      front: "<T extends Number> vs <? extends Number>?",
+      back: "T: named type parameter, can reference T throughout method (return T, multiple params of T). ?: anonymous wildcard, can't reference the type. Use T when you need the type in multiple places."
+    },
+    {
+      front: "Why can't you create new T[]?",
+      back: "Type erasure turns T into Object. new T[10] becomes new Object[10]. Arrays are reified (know type at runtime) — Object[] is not T[]. Workaround: (T[]) new Object[10] with @SuppressWarnings."
+    },
+    {
+      front: "What is a raw type?",
+      back: "Using a generic class without type params: List instead of List<String>. No type safety — any object can be added. Exists for pre-Java 5 compatibility. Always parameterize in new code."
+    },
+    {
+      front: "Can you use primitives with generics?",
+      back: "No. List<int> is invalid. Use wrapper: List<Integer>. Autoboxing handles conversion but beware of NPE when unboxing null. Project Valhalla may bring primitive generics to future Java."
+    },
+    {
+      front: "Multiple bounds syntax?",
+      back: "<T extends ClassA & InterfaceB & InterfaceC>. Class bound must come FIRST (only one class). Then interfaces (multiple allowed). T must satisfy ALL bounds."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **PECS: Producer Extends, Consumer Super** — read from `<? extends T>`, write to `<? super T>`. This is the most practical generics concept for interviews and real code.
+
+2. **Type erasure removes all generic info at runtime** — `List<String>` and `List<Integer>` are both `List` at runtime. This is why you can't use `instanceof` with parameterized types or create `new T[]`.
+
+3. **Generics are invariant** — `List<String>` is NOT a subtype of `List<Object>`. Use `List<?>` or `List<? extends Object>` when you need to accept any parameterized type.
+
+4. **Cannot use primitives as type parameters** — use wrappers (`Integer`, `Double`). Autoboxing handles conversion but watch for NPE on null unboxing.
+
+5. **Bounded types restrict what T can be** — `<T extends Number>` means T must be Number or a subtype. Multiple bounds: `<T extends Comparable<T> & Serializable>`. Class bound must come first.

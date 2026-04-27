@@ -1,0 +1,636 @@
+---
+title: "Operators"
+description: "Arithmetic, bitwise, logical, ternary, instanceof, operator precedence, and short-circuit evaluation — the tricky expression questions interviewers love"
+topic: "core-java"
+order: 4
+difficulty: "beginner"
+estimatedMinutes: 22
+tags: ["operators", "arithmetic", "bitwise", "logical", "ternary", "instanceof", "precedence", "short-circuit"]
+---
+
+# Operators
+
+Operator questions in interviews are designed to test whether you've been bitten by Java's subtle behaviors. Can you predict the output of `System.out.println(1 + 2 + "3" + 4 + 5)`? Do you know why `x = x++` doesn't actually increment `x`? Can you explain what `>>>` does and how it differs from `>>`? These aren't theoretical — bitwise operators show up in permission systems, short-circuit evaluation matters for null-safe code, and operator precedence bugs cause real production issues.
+
+---
+
+## Arithmetic Operators
+
+```java
+int a = 17, b = 5;
+
+a + b    // 22  — Addition
+a - b    // 12  — Subtraction
+a * b    // 85  — Multiplication
+a / b    // 3   — Integer division (truncates, does NOT round)
+a % b    // 2   — Modulus (remainder): 17 = 5*3 + 2
+```
+
+### Integer Division Traps
+
+<Playground
+  title="Division and Modulus Traps"
+  description="Integer division truncates toward zero, and modulus with negatives surprises most people"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // Integer division truncates toward zero
+        System.out.println(7 / 2);       // 3 (not 3.5)
+        System.out.println(-7 / 2);      // -3 (toward zero, not -4)
+
+        // Make at least one operand double for decimal division
+        System.out.println(7.0 / 2);     // 3.5
+        System.out.println((double) 7 / 2); // 3.5
+
+        // Modulus with negatives — result takes sign of LEFT operand
+        System.out.println(7 % 3);       // 1
+        System.out.println(-7 % 3);      // -1 (not 2!)
+        System.out.println(7 % -3);      // 1 (left operand is positive)
+
+        // Division by zero
+        // System.out.println(5 / 0);    // ArithmeticException!
+        System.out.println(5.0 / 0);     // Infinity (double division, no exception)
+        System.out.println(0.0 / 0.0);   // NaN
+    }
+}`}
+/>
+
+**Key rule:** Integer `/ 0` throws `ArithmeticException`. Floating-point `/ 0.0` returns `Infinity` or `NaN` — no exception.
+
+---
+
+## Unary Operators
+
+```java
+int x = 5;
+
++x      // 5   — Unary plus (rarely used, exists for symmetry)
+-x      // -5  — Unary minus (negation)
+++x     // 6   — Pre-increment: increment THEN use
+x++     // 6   — Post-increment: use THEN increment
+--x     // 5   — Pre-decrement: decrement THEN use
+x--     // 5   — Post-decrement: use THEN decrement
+!true   // false — Logical NOT
+~0      // -1  — Bitwise complement (flips all bits)
+```
+
+### The Pre/Post Increment Trap
+
+<Playground
+  title="Pre vs Post Increment"
+  description="The classic interview trap that catches even experienced developers"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // Pre-increment: increment, then return new value
+        int a = 5;
+        int b = ++a;
+        System.out.println("a=" + a + " b=" + b);  // a=6 b=6
+
+        // Post-increment: return old value, then increment
+        int c = 5;
+        int d = c++;
+        System.out.println("c=" + c + " d=" + d);  // c=6 d=5
+
+        // THE CLASSIC TRAP
+        int x = 5;
+        x = x++;
+        System.out.println("x=" + x);  // x=5, NOT 6!
+        // Why? x++ returns 5 (old value), then increments x to 6,
+        // then the assignment x = 5 overwrites the 6 back to 5
+
+        // Another trap
+        int i = 0;
+        i = i++ + i++;
+        System.out.println("i=" + i);  // i=1
+        // First i++: returns 0, i becomes 1
+        // Second i++: returns 1, i becomes 2
+        // 0 + 1 = 1, assigned to i → i=1
+    }
+}`}
+/>
+
+<Callout type="warning" title="Avoid in Production">
+Never write `x = x++` or use multiple increments in one expression. It's confusing and error-prone. In real code, just write `x++;` on its own line. These patterns only exist in interview questions.
+</Callout>
+
+---
+
+## Assignment Operators
+
+```java
+int x = 10;       // Simple assignment
+
+x += 5;           // x = x + 5    → 15
+x -= 3;           // x = x - 3    → 12
+x *= 2;           // x = x * 2    → 24
+x /= 4;           // x = x / 4    → 6
+x %= 4;           // x = x % 4    → 2
+
+// Bitwise compound assignments
+x &= 3;           // x = x & 3
+x |= 8;           // x = x | 8
+x ^= 5;           // x = x ^ 5
+x <<= 2;          // x = x << 2
+x >>= 1;          // x = x >> 1
+```
+
+### Hidden Cast in Compound Assignment
+
+```java
+byte b = 10;
+// b = b + 5;      // Compiler error! b + 5 promotes to int
+b += 5;             // OK! Compound assignment includes an implicit cast
+                    // Equivalent to: b = (byte)(b + 5);
+```
+
+<Callout type="tip" title="Interview Tip">
+"Why does `b += 5` compile but `b = b + 5` doesn't for a `byte`?" — Compound assignment operators include an implicit narrowing cast. `b += 5` is equivalent to `b = (byte)(b + 5)`, not `b = b + 5`. This is defined in JLS §15.26.2.
+</Callout>
+
+---
+
+## Relational Operators
+
+```java
+5 == 5    // true   — Equal
+5 != 3    // true   — Not equal
+5 > 3     // true   — Greater than
+5 < 3     // false  — Less than
+5 >= 5    // true   — Greater than or equal
+5 <= 3    // false  — Less than or equal
+```
+
+### `==` on Objects vs Primitives
+
+```java
+// Primitives: == compares VALUES
+int a = 5, b = 5;
+System.out.println(a == b);        // true (same value)
+
+// Objects: == compares REFERENCES (memory addresses)
+String s1 = new String("hello");
+String s2 = new String("hello");
+System.out.println(s1 == s2);      // false (different objects)
+System.out.println(s1.equals(s2)); // true (same content)
+
+// String pool exception
+String s3 = "hello";
+String s4 = "hello";
+System.out.println(s3 == s4);      // true (same pooled object)
+```
+
+---
+
+## Logical Operators
+
+```java
+true && true    // true   — Logical AND
+true && false   // false
+true || false   // true   — Logical OR
+false || false  // false
+!true           // false  — Logical NOT
+
+// Bitwise logical (evaluate BOTH sides, no short-circuit)
+true & false    // false  — Bitwise AND (evaluates both operands)
+true | false    // true   — Bitwise OR (evaluates both operands)
+true ^ false    // true   — XOR (true when operands differ)
+```
+
+### Short-Circuit Evaluation
+
+This is **critical for writing null-safe code**:
+
+<Playground
+  title="Short-Circuit Evaluation"
+  description="&& and || stop evaluating as soon as the result is known"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // && short-circuits: if left is false, right is NEVER evaluated
+        String name = null;
+        if (name != null && name.length() > 0) {
+            System.out.println("Has name");
+        }
+        // Without short-circuit, name.length() would throw NullPointerException
+
+        // || short-circuits: if left is true, right is NEVER evaluated
+        boolean found = true;
+        if (found || expensiveSearch()) {
+            System.out.println("Found (didn't need to search)");
+        }
+
+        // & does NOT short-circuit — both sides always execute
+        // if (name != null & name.length() > 0)  // NullPointerException!
+
+        // Side-effect trap
+        int x = 5;
+        if (false && (++x > 0)) { }
+        System.out.println("x after &&: " + x);  // 5 (++x never ran)
+
+        int y = 5;
+        if (false & (++y > 0)) { }
+        System.out.println("y after &:  " + y);   // 6 (++y always runs)
+    }
+
+    static boolean expensiveSearch() {
+        System.out.println("Expensive search called!");
+        return true;
+    }
+}`}
+/>
+
+**Rules:**
+- `&&` — If left is `false`, result is `false` without evaluating right
+- `||` — If left is `true`, result is `true` without evaluating right
+- `&` / `|` — Always evaluate both sides (even with boolean operands)
+
+**This matters for:**
+- Null-safe checks: `if (obj != null && obj.getValue() > 0)` — safe
+- Performance: `if (cheapCheck() || expensiveCheck())` — expensive only runs if needed
+- Side effects: `if (condition && counter++ > 0)` — increment might not happen
+
+---
+
+## Bitwise Operators
+
+Bitwise operators work on individual bits. Essential for flags, permissions, and low-level programming.
+
+```java
+int a = 0b1010;  // 10 in binary
+int b = 0b1100;  // 12 in binary
+
+a & b    // 0b1000 = 8    — AND: both bits must be 1
+a | b    // 0b1110 = 14   — OR: at least one bit is 1
+a ^ b    // 0b0110 = 6    — XOR: exactly one bit is 1
+~a       // flips all bits — ~10 = -11 (two's complement)
+
+// Shift operators
+a << 2   // 0b101000 = 40   — Left shift: multiply by 2^n
+a >> 1   // 0b0101 = 5      — Right shift (signed): divide by 2^n, preserves sign
+a >>> 1  // 0b0101 = 5      — Right shift (unsigned): fills with zeros
+```
+
+### `>>` vs `>>>` (Signed vs Unsigned Shift)
+
+```java
+int positive = 40;       // 00000000 00000000 00000000 00101000
+System.out.println(positive >> 2);   // 10  — fills with sign bit (0)
+System.out.println(positive >>> 2);  // 10  — fills with zero (same for positive)
+
+int negative = -40;      // 11111111 11111111 11111111 11011000
+System.out.println(negative >> 2);   // -10 — fills with sign bit (1) → stays negative
+System.out.println(negative >>> 2);  // 1073741814 — fills with zero → becomes huge positive
+```
+
+### Real-World: Permission Flags
+
+```java
+// Unix-style permission system using bitwise operators
+final int READ    = 0b100;  // 4
+final int WRITE   = 0b010;  // 2
+final int EXECUTE = 0b001;  // 1
+
+int userPermission = READ | WRITE;        // 6 (110) — has read and write
+
+// Check if user has READ permission
+boolean canRead = (userPermission & READ) != 0;   // true
+
+// Add EXECUTE permission
+userPermission |= EXECUTE;               // 7 (111) — now has all three
+
+// Remove WRITE permission
+userPermission &= ~WRITE;                // 5 (101) — read and execute only
+
+// Toggle EXECUTE permission
+userPermission ^= EXECUTE;               // 4 (100) — execute flipped off
+```
+
+---
+
+## Ternary Operator
+
+The only operator that takes three operands:
+
+```java
+int age = 20;
+String status = (age >= 18) ? "adult" : "minor";   // "adult"
+
+// Equivalent to:
+String status;
+if (age >= 18) {
+    status = "adult";
+} else {
+    status = "minor";
+}
+```
+
+**Rules:**
+- Both branches must return compatible types
+- Can be nested (but please don't — it's unreadable)
+- The result is an expression, so it can be used inside method calls:
+
+```java
+System.out.println("You are " + (age >= 18 ? "adult" : "minor"));
+
+// Type promotion in ternary
+int x = 5;
+double result = (x > 0) ? x : 0.0;  // result is 5.0 (int promoted to double)
+```
+
+<Callout type="warning" title="Common Mistake">
+Avoid nested ternary operators:
+```java
+// DON'T do this
+String s = a > b ? "greater" : a == b ? "equal" : "less";
+
+// DO this
+if (a > b) s = "greater";
+else if (a == b) s = "equal";
+else s = "less";
+```
+</Callout>
+
+---
+
+## The `instanceof` Operator
+
+Tests whether an object is an instance of a specific class or interface:
+
+```java
+Object obj = "Hello";
+
+System.out.println(obj instanceof String);    // true
+System.out.println(obj instanceof Object);    // true (everything is an Object)
+System.out.println(obj instanceof Integer);   // false
+
+// null is NOT an instance of anything
+System.out.println(null instanceof String);   // false (never throws, always false)
+```
+
+### Pattern Matching instanceof (Java 16+)
+
+```java
+// Old way — cast after check
+if (obj instanceof String) {
+    String s = (String) obj;      // Redundant cast
+    System.out.println(s.length());
+}
+
+// New way (Java 16+) — pattern variable
+if (obj instanceof String s) {    // Cast and assign in one step
+    System.out.println(s.length());
+}
+
+// Works with negation
+if (!(obj instanceof String s)) {
+    return;  // Early exit
+}
+System.out.println(s.length());   // s is in scope here — compiler knows it's safe
+```
+
+<Callout type="tip" title="Interview Tip">
+Pattern matching `instanceof` is a Java 16 feature that eliminates the cast-after-check pattern. Mention it in interviews to show you're current with modern Java. It's especially useful in `equals()` implementations:
+```java
+public boolean equals(Object o) {
+    return o instanceof Person p && name.equals(p.name) && age == p.age;
+}
+```
+</Callout>
+
+---
+
+## Operator Precedence
+
+From highest to lowest priority:
+
+| Priority | Operators | Associativity |
+|----------|-----------|---------------|
+| 1 (highest) | `()`, `[]`, `.` | Left to right |
+| 2 | `++`, `--` (postfix) | Left to right |
+| 3 | `++`, `--` (prefix), `+`, `-` (unary), `!`, `~`, `(cast)` | Right to left |
+| 4 | `*`, `/`, `%` | Left to right |
+| 5 | `+`, `-` | Left to right |
+| 6 | `<<`, `>>`, `>>>` | Left to right |
+| 7 | `<`, `<=`, `>`, `>=`, `instanceof` | Left to right |
+| 8 | `==`, `!=` | Left to right |
+| 9 | `&` (bitwise AND) | Left to right |
+| 10 | `^` (XOR) | Left to right |
+| 11 | `\|` (bitwise OR) | Left to right |
+| 12 | `&&` (logical AND) | Left to right |
+| 13 | `\|\|` (logical OR) | Left to right |
+| 14 | `? :` (ternary) | Right to left |
+| 15 (lowest) | `=`, `+=`, `-=`, etc. | Right to left |
+
+### The Classic Precedence Trap
+
+<Playground
+  title="String Concatenation Precedence"
+  description="+ is left-to-right and switches behavior when it hits a String"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // Left to right evaluation with +
+        System.out.println(1 + 2 + "3");     // "33" — (1+2)=3, then "3"+"3"="33"
+        System.out.println("1" + 2 + 3);     // "123" — "1"+"2"="12", "12"+"3"="123"
+        System.out.println(1 + 2 + "3" + 4 + 5); // "3345"
+
+        // Use parentheses to force order
+        System.out.println("Sum: " + (1 + 2 + 3)); // "Sum: 6"
+
+        // Precedence of && vs ||
+        boolean result = true || false && false;
+        // && has higher precedence than ||
+        // Evaluates as: true || (false && false) → true || false → true
+        System.out.println(result);  // true
+    }
+}`}
+/>
+
+**Rule of thumb:** When in doubt, use parentheses. No one memorizes the full precedence table — clear code is more important than clever code.
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. String concatenation order**
+```java
+System.out.println("Result: " + 1 + 2);  // "Result: 12" (not "Result: 3")
+System.out.println("Result: " + (1 + 2)); // "Result: 3" (parentheses force addition first)
+```
+
+**2. `=` vs `==` in conditions**
+```java
+boolean flag = false;
+if (flag = true) { }        // BUG: This ASSIGNS true to flag, then evaluates it
+if (flag == true) { }       // Correct comparison
+if (flag) { }               // Best — no comparison needed for booleans
+```
+
+**3. `==` on objects**
+```java
+Integer a = 200, b = 200;
+System.out.println(a == b);       // false — reference comparison!
+System.out.println(a.equals(b));  // true — value comparison
+```
+
+**4. Division by zero behavior differs**
+```java
+System.out.println(5 / 0);      // ArithmeticException
+System.out.println(5.0 / 0);    // Infinity (no exception!)
+```
+
+**5. Compound assignment hides casting**
+```java
+short s = 10;
+// s = s + 5;    // Compiler error — s + 5 is int
+s += 5;           // Compiles — hidden cast (short)(s + 5)
+```
+
+---
+
+## Comparisons
+
+| Operator | `&` / `|` | `&&` / `||` |
+|----------|-----------|-------------|
+| Operand types | Integer (bitwise) or boolean | Boolean only |
+| Short-circuit | No — always evaluates both | Yes — skips right if result known |
+| Use case | Bit manipulation, always-evaluate | Conditional logic, null-safe checks |
+| Performance | May do unnecessary work | Optimizes by skipping |
+
+| Shift | `<<` | `>>` | `>>>` |
+|-------|------|------|-------|
+| Direction | Left | Right | Right |
+| Fill bit | 0 | Sign bit | 0 |
+| Effect | Multiply by 2ⁿ | Divide by 2ⁿ (signed) | Divide by 2ⁿ (unsigned) |
+| Negative numbers | Works normally | Preserves sign | Makes positive |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What is the output of `System.out.println(1 + 2 + "3" + 4 + 5)`?"**
+
+> `"3345"`. The `+` operator evaluates left to right. `1 + 2 = 3` (integer addition). Then `3 + "3" = "33"` (string concatenation kicks in). From here, everything is string concatenation: `"33" + 4 = "334"`, `"334" + 5 = "3345"`.
+
+**Q2: "What's the difference between `&&` and `&` for boolean operands?"**
+
+> `&&` is short-circuit — if the left operand is false, the right is never evaluated. `&` always evaluates both operands. Use `&&` for conditional logic, especially null checks: `if (obj != null && obj.method())`. Using `&` here would crash on null.
+
+**Q3: "Why does `b += 5` compile but `b = b + 5` doesn't for a byte?"**
+
+> Compound assignment operators include an implicit narrowing cast. `b += 5` is compiled as `b = (byte)(b + 5)`. The simple `b = b + 5` performs integer promotion on `b + 5` (result is `int`), and assigning `int` to `byte` without a cast is a compile error. This is specified in JLS §15.26.2.
+
+**Q4: "What does `>>>` do that `>>` doesn't?"**
+
+> `>>>` is the unsigned right shift — it always fills the leftmost bits with zeros, regardless of the sign. `>>` is the signed right shift — it fills with the sign bit (0 for positive, 1 for negative). For negative numbers, `>>` keeps the value negative, while `>>>` produces a large positive number.
+
+**Q5: "What is `x = x++` when `x` is 5?"**
+
+> `x` remains 5. Here's why: `x++` is post-increment — it returns the old value (5) and then increments `x` to 6. But the assignment `x = 5` then overwrites the 6 back to 5. The increment is lost because the assignment happens after the post-increment return.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What is the output? System.out.println('A' + 'B');"
+  options={[
+    { text: "AB" },
+    { text: "131", correct: true, explanation: "char + char performs integer addition. 'A' is 65, 'B' is 66. 65 + 66 = 131. To concatenate chars as strings, use: \"\" + 'A' + 'B' which gives \"AB\"." },
+    { text: "Compiler error" },
+    { text: "6566" }
+  ]}
+/>
+
+<Quiz
+  question="What does this evaluate to? true || false && false"
+  options={[
+    { text: "false" },
+    { text: "true", correct: true, explanation: "&& has higher precedence than ||. So this evaluates as: true || (false && false) → true || false → true. If you wanted left-to-right: (true || false) && false → true && false → false." },
+    { text: "Compiler error" },
+    { text: "Depends on evaluation order" }
+  ]}
+/>
+
+<Quiz
+  question="What happens? int x = 5; if (false && (x++ > 0)) {} System.out.println(x);"
+  options={[
+    { text: "6" },
+    { text: "5", correct: true, explanation: "Short-circuit evaluation: && sees that the left side is false, so it doesn't evaluate the right side at all. x++ never executes. x remains 5. With & instead of &&, x would be 6 because & always evaluates both sides." },
+    { text: "Compiler error" },
+    { text: "0" }
+  ]}
+/>
+
+<Quiz
+  question="What is the result of: -7 % 3"
+  options={[
+    { text: "2" },
+    { text: "-1", correct: true, explanation: "In Java, the modulus result takes the sign of the LEFT operand. -7 / 3 = -2 (truncated toward zero), remainder: -7 - (-2 * 3) = -7 + 6 = -1. Many languages differ here — Python gives 2 for -7 % 3." },
+    { text: "1" },
+    { text: "-2" }
+  ]}
+/>
+
+<Quiz
+  question="What does null instanceof String return?"
+  options={[
+    { text: "true" },
+    { text: "false", correct: true, explanation: "null instanceof <anything> always returns false. It never throws NullPointerException. This is defined in the JLS — null is not an instance of any type." },
+    { text: "NullPointerException" },
+    { text: "Compiler error" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="core-java"
+  cards={[
+    {
+      front: "What is the output of: 1 + 2 + \"3\" + 4 + 5?",
+      back: "\"3345\". Left-to-right: 1+2=3 (int), 3+\"3\"=\"33\" (now string), \"33\"+4=\"334\", \"334\"+5=\"3345\". Once a String appears, everything after concatenates as string."
+    },
+    {
+      front: "What is x after: int x = 5; x = x++;",
+      back: "x = 5. Post-increment returns old value (5), then increments to 6, then assignment overwrites 6 with 5. The increment is lost. Never write x = x++ in real code."
+    },
+    {
+      front: "What's the difference between >> and >>>?",
+      back: ">> (signed right shift) fills with the sign bit — negative stays negative. >>> (unsigned right shift) always fills with 0 — negative becomes a large positive. For positive numbers, both behave the same."
+    },
+    {
+      front: "Why does b += 5 compile but b = b + 5 doesn't for byte b?",
+      back: "Compound assignment includes an implicit cast. b += 5 is compiled as b = (byte)(b + 5). The simple b = b + 5 promotes to int, and assigning int to byte without a cast is a compiler error."
+    },
+    {
+      front: "What does short-circuit evaluation mean?",
+      back: "&& stops if left is false (result is already false). || stops if left is true (result is already true). The right operand is never evaluated. Critical for null checks: obj != null && obj.method()"
+    },
+    {
+      front: "What is null instanceof String?",
+      back: "false. null instanceof <anything> is always false, never throws an exception. This makes instanceof safe to use without a null check first."
+    },
+    {
+      front: "What is the result of 'A' + 'B'?",
+      back: "131 (int). char + char performs integer addition: 65 + 66 = 131. To get \"AB\", use string concatenation: \"\" + 'A' + 'B'."
+    },
+    {
+      front: "In Java, what sign does the modulus result have?",
+      back: "The sign of the LEFT operand. -7 % 3 = -1 (not 2). 7 % -3 = 1 (not -2). This differs from Python and some other languages."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **String concatenation is left-to-right** — `1 + 2 + "3"` is `"33"` not `"123"`. Once a String is encountered, everything after becomes string concatenation. Use parentheses to force arithmetic first.
+
+2. **Short-circuit `&&`/`||` vs full-evaluate `&`/`|`** — use `&&` for null-safe checks (`obj != null && obj.method()`). `&` would crash because it evaluates both sides regardless.
+
+3. **Compound assignment hides a cast** — `b += 5` compiles for `byte b` because it's equivalent to `b = (byte)(b + 5)`. Plain `b = b + 5` fails because `b + 5` promotes to `int`.
+
+4. **`instanceof` with null returns `false`, never throws** — this makes it safe for null checks. Pattern matching `instanceof` (Java 16+) eliminates the redundant cast.
+
+5. **Integer `/ 0` throws, floating-point `/ 0.0` returns Infinity** — this asymmetry is a classic interview trap. Only integer arithmetic throws `ArithmeticException`.

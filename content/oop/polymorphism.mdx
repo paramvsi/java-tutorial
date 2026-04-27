@@ -1,0 +1,472 @@
+---
+title: "Polymorphism"
+description: "Compile-time vs runtime polymorphism, method overloading, dynamic dispatch, upcasting/downcasting, and static vs dynamic binding — the mechanism that makes OOP powerful"
+topic: "oop"
+order: 5
+difficulty: "intermediate"
+estimatedMinutes: 20
+tags: ["polymorphism", "overloading", "overriding", "dynamic-dispatch", "upcasting", "downcasting", "binding"]
+---
+
+# Polymorphism
+
+Polymorphism means "many forms" — one interface, multiple implementations. It's the mechanism that lets you write `Animal a = new Dog(); a.sound();` and get "Woof!" instead of "Generic sound." Interviewers test polymorphism because it's the foundation of extensible software — dependency injection, strategy pattern, plugin architectures all depend on it. The key questions: "When does Java decide which method to call?" (compile time vs runtime) and "What happens when you cast a parent reference to a child type?"
+
+---
+
+## Two Types of Polymorphism
+
+```
+┌─────────────────────────────────────────────────────────┐
+│               POLYMORPHISM                               │
+├───────────────────────┬─────────────────────────────────┤
+│  COMPILE-TIME         │  RUNTIME                         │
+│  (Static)             │  (Dynamic)                       │
+│                       │                                  │
+│  Method Overloading   │  Method Overriding               │
+│  Operator Overloading │  Dynamic Method Dispatch         │
+│  (+ for String)       │                                  │
+│                       │                                  │
+│  Resolved by:         │  Resolved by:                    │
+│  COMPILER             │  JVM at runtime                  │
+│                       │                                  │
+│  Based on:            │  Based on:                       │
+│  Reference type,      │  Actual object type              │
+│  parameter types      │                                  │
+└───────────────────────┴─────────────────────────────────┘
+```
+
+---
+
+## Compile-Time Polymorphism (Method Overloading)
+
+The compiler chooses which method to call based on the **parameter list**:
+
+<Playground
+  title="Method Overloading"
+  description="Same method name, different parameters — resolved at compile time"
+  code={`public class Main {
+    // Overloaded methods — same name, different parameter lists
+    static int add(int a, int b) {
+        return a + b;
+    }
+
+    static double add(double a, double b) {
+        return a + b;
+    }
+
+    static int add(int a, int b, int c) {
+        return a + b + c;
+    }
+
+    static String add(String a, String b) {
+        return a + b;
+    }
+
+    public static void main(String[] args) {
+        System.out.println(add(1, 2));           // 3 — calls int version
+        System.out.println(add(1.5, 2.5));       // 4.0 — calls double version
+        System.out.println(add(1, 2, 3));        // 6 — calls 3-arg version
+        System.out.println(add("Hello", " World")); // "Hello World"
+    }
+}`}
+/>
+
+**Overloading rules:**
+- **Must differ** in parameter types, count, or order
+- **Cannot differ** only in return type — `int get()` and `String get()` can't coexist
+- **Cannot differ** only in `throws` clause
+- Access modifiers can be different (it's a new method, not an override)
+- `static` vs non-static is allowed
+
+### Overloading Resolution Traps
+
+```java
+void print(int x)    { System.out.println("int: " + x); }
+void print(long x)   { System.out.println("long: " + x); }
+void print(double x) { System.out.println("double: " + x); }
+void print(Integer x){ System.out.println("Integer: " + x); }
+void print(Object x) { System.out.println("Object: " + x); }
+
+print(5);      // "int: 5" — exact match
+print(5L);     // "long: 5" — exact match
+print(5.0);    // "double: 5.0" — exact match
+
+// When no exact match, Java follows this priority:
+// 1. Widening (int → long → double)
+// 2. Autoboxing (int → Integer)
+// 3. Varargs (int... → Integer[])
+```
+
+<Callout type="tip" title="Interview Tip">
+"Can you overload by changing only the return type?" — No. The compiler uses the parameter list to determine which overloaded method to call. If two methods have the same name and parameters but different return types, the compiler can't distinguish them at the call site: `add(1, 2)` — which one?
+</Callout>
+
+---
+
+## Runtime Polymorphism (Method Overriding + Dynamic Dispatch)
+
+The JVM decides which method to call at **runtime** based on the actual object type:
+
+<Playground
+  title="Dynamic Method Dispatch"
+  description="The actual object type determines which overridden method runs — not the reference type"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // Parent reference, child object
+        Animal a1 = new Dog();
+        Animal a2 = new Cat();
+        Animal a3 = new Animal();
+
+        // Same method call, different behavior — that's polymorphism
+        a1.sound();   // "Woof!" — Dog's version (object is Dog)
+        a2.sound();   // "Meow!" — Cat's version (object is Cat)
+        a3.sound();   // "..." — Animal's version (object is Animal)
+
+        // The power: iterate over mixed types
+        Animal[] animals = {new Dog(), new Cat(), new Dog()};
+        for (Animal a : animals) {
+            a.sound();  // Each call dispatches to the correct override
+        }
+    }
+}
+
+class Animal {
+    void sound() { System.out.println("..."); }
+}
+
+class Dog extends Animal {
+    @Override
+    void sound() { System.out.println("Woof!"); }
+}
+
+class Cat extends Animal {
+    @Override
+    void sound() { System.out.println("Meow!"); }
+}`}
+/>
+
+**How dynamic dispatch works internally:**
+
+```
+1. Compiler sees: a1.sound()
+2. Compiler checks: Animal has sound()? Yes → compile OK
+3. At RUNTIME, JVM looks at the actual object type: Dog
+4. JVM finds Dog.sound() in the vtable (virtual method table)
+5. JVM calls Dog.sound() → "Woof!"
+```
+
+The **vtable** (virtual method table) is a table of method pointers that every object has. When a method is called on a reference, the JVM looks up the method in the object's vtable, which always points to the most specific override.
+
+---
+
+## Upcasting and Downcasting
+
+### Upcasting — Child to Parent (Always Safe, Implicit)
+
+```java
+Dog dog = new Dog();
+Animal animal = dog;         // Upcasting — implicit, always safe
+                              // Dog IS-A Animal — guaranteed to work
+
+animal.eat();                 // OK — Animal has eat()
+// animal.bark();             // Compiler error — Animal doesn't have bark()
+                              // Even though the actual object IS a Dog
+```
+
+Upcasting **narrows the API** — you lose access to child-specific methods. But you gain flexibility — you can treat all Animals uniformly.
+
+### Downcasting — Parent to Child (Risky, Explicit)
+
+```java
+Animal animal = new Dog();    // Upcasting first
+
+// Downcasting — must be explicit (can fail!)
+Dog dog = (Dog) animal;       // OK — actual object IS a Dog
+dog.bark();                   // Works — Dog has bark()
+
+Animal cat = new Cat();
+// Dog fake = (Dog) cat;      // ClassCastException at runtime!
+                               // Actual object is Cat, not Dog
+```
+
+### Safe Downcasting with instanceof
+
+<Playground
+  title="Safe Downcasting"
+  description="Always check with instanceof before downcasting to avoid ClassCastException"
+  code={`public class Main {
+    public static void main(String[] args) {
+        Animal[] animals = { new Dog(), new Cat(), new Dog() };
+
+        for (Animal a : animals) {
+            // Old way — check then cast
+            if (a instanceof Dog) {
+                Dog d = (Dog) a;
+                d.bark();
+            }
+
+            // Modern way (Java 16+) — pattern matching
+            if (a instanceof Dog d) {    // Check + cast in one step
+                d.bark();
+            }
+
+            if (a instanceof Cat c) {
+                c.purr();
+            }
+        }
+    }
+}
+
+class Animal { void sound() { System.out.println("..."); } }
+class Dog extends Animal {
+    void bark() { System.out.println("Woof!"); }
+}
+class Cat extends Animal {
+    void purr() { System.out.println("Purr..."); }
+}`}
+/>
+
+---
+
+## Static vs Dynamic Binding
+
+| Feature | Static Binding (Early) | Dynamic Binding (Late) |
+|---------|----------------------|----------------------|
+| When | Compile time | Runtime |
+| Applied to | `private`, `static`, `final` methods, overloaded methods | Overridden instance methods |
+| Based on | Reference type | Object type |
+| Performance | Faster (no lookup) | Slightly slower (vtable lookup) |
+| Example | `Parent.staticMethod()` | `child.instanceMethod()` |
+
+```java
+class Parent {
+    static void greet() { System.out.println("Parent greet"); }  // Static binding
+    void hello() { System.out.println("Parent hello"); }          // Dynamic binding
+}
+
+class Child extends Parent {
+    static void greet() { System.out.println("Child greet"); }   // Hiding (static)
+    @Override
+    void hello() { System.out.println("Child hello"); }           // Overriding (dynamic)
+}
+
+Parent ref = new Child();
+ref.greet();   // "Parent greet" — static binding (reference type)
+ref.hello();   // "Child hello" — dynamic binding (object type)
+```
+
+**Why `private`, `static`, and `final` use static binding:**
+- `private` — can't be overridden, so no ambiguity
+- `static` — belongs to the class, not an object
+- `final` — explicitly prevents overriding
+
+---
+
+## Virtual Methods
+
+In Java, **all non-static, non-private, non-final instance methods are virtual by default**. "Virtual" means the JVM uses dynamic dispatch to call the correct override at runtime.
+
+Unlike C++, you don't need a `virtual` keyword — it's the default behavior. You use `final` to opt OUT of virtual dispatch.
+
+```java
+class Shape {
+    double area() { return 0; }         // Virtual by default
+    final String type() { return "Shape"; }  // NOT virtual — final prevents override
+}
+
+class Circle extends Shape {
+    double radius;
+    @Override
+    double area() { return Math.PI * radius * radius; }  // Polymorphic dispatch
+    // String type() { ... }  // Compiler error — can't override final
+}
+```
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Fields don't participate in polymorphism**
+```java
+class Parent { String name = "Parent"; }
+class Child extends Parent { String name = "Child"; }
+
+Parent ref = new Child();
+System.out.println(ref.name);    // "Parent" — fields use reference type, not object type
+```
+
+**2. Overloading confused with overriding**
+```java
+class Parent { void print(int x) {} }
+class Child extends Parent {
+    void print(String x) {}      // This is OVERLOADING — different param type
+    // It does NOT override Parent.print(int)
+}
+```
+
+**3. ClassCastException from unsafe downcasting**
+```java
+Object obj = "Hello";
+Integer num = (Integer) obj;     // ClassCastException! String is not Integer
+// Always use instanceof first
+```
+
+**4. Thinking static methods are polymorphic**
+```java
+Parent ref = new Child();
+ref.staticMethod();              // Calls Parent's version — NOT Child's
+// Static methods use reference type, not object type
+```
+
+---
+
+## Comparisons
+
+| Feature | Overloading | Overriding |
+|---------|------------|------------|
+| Binding | Compile-time (static) | Runtime (dynamic) |
+| Methods | Same name, different params | Same name, same params |
+| Classes | Same class or parent-child | Must be parent-child |
+| Return type | Can differ | Same or covariant |
+| `@Override` | No | Yes — always use it |
+| Purpose | Convenience (multiple input types) | Specialization (different behavior) |
+
+| Cast Type | Direction | Safety | Syntax |
+|-----------|-----------|--------|--------|
+| Upcasting | Child → Parent | Always safe | Implicit (no cast needed) |
+| Downcasting | Parent → Child | Can fail (ClassCastException) | Explicit cast required |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What is the difference between compile-time and runtime polymorphism?"**
+
+> Compile-time polymorphism is method overloading — the compiler chooses which method to call based on parameter types. Runtime polymorphism is method overriding — the JVM chooses based on the actual object type using dynamic dispatch. The key difference is WHEN the decision is made and WHAT it's based on.
+
+**Q2: "What is dynamic method dispatch?"**
+
+> It's the mechanism the JVM uses to call the correct overridden method at runtime. When you call `parent.method()`, the JVM looks at the actual object's type (not the reference type), finds the method in that class's vtable, and calls it. This is what makes `Animal a = new Dog(); a.sound()` call Dog's sound().
+
+**Q3: "What is the difference between upcasting and downcasting?"**
+
+> Upcasting (child → parent) is always safe and implicit — every Dog IS-A Animal. Downcasting (parent → child) is risky and requires an explicit cast — not every Animal is a Dog. Downcasting without checking with `instanceof` can throw ClassCastException. Java 16+ pattern matching (`if (a instanceof Dog d)`) combines the check and cast.
+
+**Q4: "Are all methods virtual in Java?"**
+
+> All non-static, non-private, non-final instance methods are virtual by default — they use dynamic dispatch. Unlike C++, Java doesn't need a `virtual` keyword. You use `final` to prevent overriding (opt out of virtual dispatch), and `private`/`static` methods are naturally non-virtual because they can't be overridden.
+
+**Q5: "Can you override by changing only the return type?"**
+
+> If the return type is a subtype (covariant), yes — that's a valid override. If it's a completely different type, no — it's a compile error. And if the parameter list also changes, it's overloading, not overriding, regardless of return type.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="Animal a = new Dog(); a.sound(); — which sound() is called?"
+  options={[
+    { text: "Animal's sound() — because the reference type is Animal" },
+    { text: "Dog's sound() — because the actual object is Dog", correct: true, explanation: "Instance methods use dynamic dispatch — the JVM looks at the actual object type (Dog), not the reference type (Animal). This is runtime polymorphism. Only static methods, private methods, and fields use the reference type." },
+    { text: "Depends on the JVM implementation" },
+    { text: "Compiler error — can't call Dog's method on Animal reference" }
+  ]}
+/>
+
+<Quiz
+  question="Can two overloaded methods differ ONLY in return type?"
+  options={[
+    { text: "Yes — the compiler uses the return type to distinguish them" },
+    { text: "No — overloaded methods must differ in parameter list", correct: true, explanation: "The compiler resolves overloaded methods by parameter types at the call site. Return type is not considered because at the call site (e.g., 'add(1,2)'), the compiler doesn't know which return type you want. Methods must differ in parameter types, count, or order." },
+    { text: "Yes — but only for void vs non-void" },
+    { text: "Yes — if they have different access modifiers" }
+  ]}
+/>
+
+<Quiz
+  question="What happens? Object obj = 'Hello'; Integer i = (Integer) obj;"
+  options={[
+    { text: "Compiles and works — Integer is an Object" },
+    { text: "Compiler error" },
+    { text: "ClassCastException at runtime", correct: true, explanation: "The compiler allows the cast because Object could theoretically be an Integer. But at runtime, the actual object is a String, not Integer. The JVM throws ClassCastException. Always use instanceof before downcasting." },
+    { text: "Returns null" }
+  ]}
+/>
+
+<Quiz
+  question="What resolution order does Java follow for overloaded methods?"
+  options={[
+    { text: "Autoboxing → Widening → Varargs" },
+    { text: "Exact match → Widening → Autoboxing → Varargs", correct: true, explanation: "Java tries: (1) exact type match, (2) widening (int→long), (3) autoboxing (int→Integer), (4) varargs. This is why print(5) calls print(int) over print(long) over print(Integer) over print(int...)." },
+    { text: "Varargs → Autoboxing → Widening" },
+    { text: "Random — depends on method declaration order" }
+  ]}
+/>
+
+<Quiz
+  question="Parent ref = new Child(); System.out.println(ref.field); — which field?"
+  options={[
+    { text: "Child's field — polymorphism applies to fields too" },
+    { text: "Parent's field — fields use reference type, not object type", correct: true, explanation: "Fields do NOT participate in polymorphism. Unlike methods, field access is resolved at compile time based on the reference type. Only instance methods use dynamic dispatch. This is called field hiding, not overriding." },
+    { text: "Compiler error" },
+    { text: "null" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="oop"
+  cards={[
+    {
+      front: "Compile-time vs runtime polymorphism?",
+      back: "Compile-time: method overloading — compiler picks by parameter types. Runtime: method overriding — JVM picks by actual object type using dynamic dispatch (vtable lookup)."
+    },
+    {
+      front: "What is dynamic method dispatch?",
+      back: "The JVM mechanism that calls the correct overridden method at runtime. It looks at the OBJECT type (not reference type), finds the method in the vtable, and calls it. This is why Animal ref = new Dog(); ref.sound() calls Dog's sound()."
+    },
+    {
+      front: "Upcasting vs downcasting?",
+      back: "Upcasting (child→parent): always safe, implicit. Downcasting (parent→child): risky, explicit cast required, can throw ClassCastException. Always check with instanceof first."
+    },
+    {
+      front: "Are fields polymorphic in Java?",
+      back: "No. Fields use the REFERENCE type, not the object type. Parent ref = new Child(); ref.field gives Parent's field. Only instance methods use dynamic dispatch."
+    },
+    {
+      front: "Overloading resolution priority order?",
+      back: "1. Exact match, 2. Widening (int→long), 3. Autoboxing (int→Integer), 4. Varargs (int...). The compiler tries each in order, stopping at the first match."
+    },
+    {
+      front: "Are all Java methods virtual?",
+      back: "All non-static, non-private, non-final instance methods are virtual by default. No 'virtual' keyword needed (unlike C++). Use 'final' to opt out of dynamic dispatch."
+    },
+    {
+      front: "What is a vtable?",
+      back: "Virtual method table — every object has one. It maps method signatures to the actual method implementations. When a.sound() is called, the JVM looks up sound() in a's vtable to find the correct override."
+    },
+    {
+      front: "Can overloaded methods differ only in return type?",
+      back: "No. The compiler resolves overloading by parameter list at the call site. Return type isn't considered because the call site doesn't specify it. Methods must differ in parameter types, count, or order."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Overloading = compile-time, overriding = runtime** — overloading is resolved by parameter types at compile time. Overriding uses dynamic dispatch based on the actual object type at runtime.
+
+2. **Fields don't participate in polymorphism** — only instance methods use dynamic dispatch. Fields, static methods, and private methods all use the reference type (compile-time binding).
+
+3. **Upcasting is always safe, downcasting can fail** — always check with `instanceof` before downcasting. Java 16+ pattern matching (`if (a instanceof Dog d)`) combines check and cast in one step.
+
+4. **All non-static, non-private, non-final methods are virtual** — Java uses dynamic dispatch by default. Use `final` to prevent overriding and enable static binding.
+
+5. **Overloading resolution order: exact → widening → autoboxing → varargs** — knowing this order explains why `print(5)` calls `print(int)` over `print(Integer)` over `print(int...)`.

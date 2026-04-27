@@ -1,0 +1,671 @@
+---
+title: "Java Basics"
+description: "History, architecture, JDK vs JRE vs JVM, platform independence, bytecode compilation, and your first Java program — the foundation every interview starts with"
+topic: "core-java"
+order: 1
+difficulty: "beginner"
+estimatedMinutes: 25
+tags: ["java", "jdk", "jre", "jvm", "hello-world", "bytecode", "main-method", "keywords", "identifiers", "literals", "comments", "naming-conventions"]
+---
+
+# Java Basics
+
+Every single Java interview starts here. Not with Spring Boot, not with microservices — with the fundamentals. Interviewers use these questions as a filter: if you can't explain the difference between JDK, JRE, and JVM, they won't trust you with anything else. This section covers 14 core topics that form the bedrock of every Java program you'll ever write.
+
+If you nail these, you signal to the interviewer that you actually understand what's happening beneath the frameworks.
+
+---
+
+## A Brief History of Java
+
+Java was created by **James Gosling** at **Sun Microsystems** in **1995**. It was originally designed for interactive television, but the cable TV industry found it too advanced. The language was initially called **Oak** (after a tree outside Gosling's office), then briefly **Green**, before being renamed **Java** — after Java coffee.
+
+**Key milestones every Java developer should know:**
+
+| Year | Version | Landmark Feature |
+|------|---------|-----------------|
+| 1995 | Java 1.0 | The birth — "Write Once, Run Anywhere" |
+| 2004 | Java 5 | Generics, Annotations, Enums, for-each loop |
+| 2014 | Java 8 | Lambdas, Streams, Optional — the biggest shift |
+| 2017 | Java 9 | Module System (Project Jigsaw) |
+| 2021 | Java 17 | LTS — Sealed classes, Pattern matching |
+| 2023 | Java 21 | LTS — Virtual Threads (Project Loom) |
+
+**Sun Microsystems** was acquired by **Oracle** in 2010. Oracle now maintains Java, but OpenJDK is the open-source reference implementation that most production environments use.
+
+<Callout type="tip" title="Interview Tip">
+When asked "Tell me about Java," don't recite history. Say: "Java is a strongly-typed, object-oriented, platform-independent language. It compiles to bytecode that runs on any JVM, which is why enterprise systems trust it for backend services. The language has evolved significantly — Java 8 brought functional programming with lambdas, and Java 21 brought virtual threads that change how we handle concurrency."
+</Callout>
+
+---
+
+## Java Features and Advantages
+
+Java has survived for 30+ years because of a specific set of design decisions:
+
+**1. Platform Independence** — Write once, run anywhere. Your compiled `.class` file runs on any OS with a JVM.
+
+**2. Object-Oriented** — Everything is a class (except primitives). Encapsulation, inheritance, polymorphism, and abstraction are first-class concepts.
+
+**3. Strongly Typed** — The compiler catches type errors before runtime. You can't accidentally assign a String to an int.
+
+**4. Automatic Memory Management** — The Garbage Collector frees memory you're no longer using. No manual `malloc/free` like in C/C++.
+
+**5. Multithreaded** — Built-in support for concurrent programming via the `Thread` class and `java.util.concurrent` package.
+
+**6. Secure** — No pointer arithmetic, bytecode verification, Security Manager (deprecated in 17, removed in 24), and sandboxed execution.
+
+**7. Robust** — Checked exceptions force you to handle error cases. Strong type checking at compile time.
+
+**8. High Performance** — The JIT (Just-In-Time) compiler converts hot bytecode to native machine code at runtime, approaching C/C++ speeds for long-running applications.
+
+<Callout type="info" title="Why not C++ or Python?">
+C++ gives you more control but no garbage collection and manual memory management — production bugs are harder to catch. Python is easier to write but dynamically typed — bugs hide until runtime. Java sits in the middle: safe enough for enterprise, performant enough for scale.
+</Callout>
+
+---
+
+## JDK vs JRE vs JVM
+
+This is the **#1 most asked Java basics question**. Interviewers want to know if you understand the execution environment, not just the language.
+
+### The Relationship
+
+```
+┌──────────────────────────────────────────────────────┐
+│  JDK (Java Development Kit)                           │
+│  ┌──────────────────────────────────────────────────┐ │
+│  │  JRE (Java Runtime Environment)                   │ │
+│  │  ┌──────────────────────────────────────────────┐ │ │
+│  │  │  JVM (Java Virtual Machine)                   │ │ │
+│  │  │  • Class Loader                               │ │ │
+│  │  │  • Bytecode Verifier                          │ │ │
+│  │  │  • Interpreter                                │ │ │
+│  │  │  • JIT Compiler                               │ │ │
+│  │  │  • Garbage Collector                          │ │ │
+│  │  └──────────────────────────────────────────────┘ │ │
+│  │  + Java Class Libraries (rt.jar / modules)        │ │
+│  │  + java command (to RUN programs)                 │ │
+│  └──────────────────────────────────────────────────┘ │
+│  + javac (compiler)                                   │
+│  + javadoc, jar, jdb, jconsole, jvisualvm             │
+│  + Development tools                                  │
+└──────────────────────────────────────────────────────┘
+```
+
+### What Each One Does
+
+| Component | Contains | Purpose | Who Needs It? |
+|-----------|----------|---------|---------------|
+| **JVM** | Interpreter, JIT, GC | Executes bytecode | Part of JRE — you never install it alone |
+| **JRE** | JVM + class libraries | Runs Java programs | End users who just need to run `.jar` files |
+| **JDK** | JRE + compiler + tools | Develops AND runs Java | Developers — this is what you install |
+
+### Critical Details
+
+- **JVM is platform-dependent** — there's a different JVM for Windows, macOS, and Linux. But the bytecode it runs is platform-independent. This is how "Write Once, Run Anywhere" works.
+- **Since Java 11**, Oracle no longer ships a standalone JRE. You install the JDK, which includes everything.
+- **OpenJDK** is the open-source implementation. Oracle JDK, Amazon Corretto, Azul Zulu, Eclipse Temurin are all distributions built from OpenJDK.
+
+<Callout type="tip" title="Interview Tip">
+If asked "Is JVM platform-independent?", the answer is **NO**. The JVM itself is platform-dependent — there's a different binary for each OS. But the **bytecode** that runs on the JVM is platform-independent. That's the key distinction interviewers are testing.
+</Callout>
+
+---
+
+## Java Architecture — How Code Executes
+
+Understanding the compilation and execution pipeline is essential:
+
+```
+┌─────────────┐    javac     ┌──────────────┐    JVM     ┌───────────────┐
+│  Main.java  │ ──────────▶  │  Main.class  │ ────────▶  │  Machine Code │
+│ (source)    │  compile     │ (bytecode)   │  execute   │  (native)     │
+└─────────────┘              └──────────────┘            └───────────────┘
+                                                   │
+                                          ┌────────┴────────┐
+                                          │  JVM does this:  │
+                                          │  1. Load class   │
+                                          │  2. Verify bytes │
+                                          │  3. Interpret    │
+                                          │  4. JIT compile  │
+                                          │     hot paths    │
+                                          └─────────────────┘
+```
+
+**Step-by-step what happens when you run `java Main`:**
+
+1. **Class Loader** reads `Main.class` from disk into memory
+2. **Bytecode Verifier** checks the bytecode is valid and won't crash the JVM
+3. **Interpreter** starts executing bytecode line by line
+4. **JIT Compiler** identifies "hot" methods (called many times) and compiles them to native machine code for speed
+5. **Garbage Collector** runs in the background, freeing objects that are no longer referenced
+
+---
+
+## Platform Independence and Bytecode
+
+**Platform independence** is Java's defining feature. Here's exactly how it works:
+
+```java
+// You write this ONCE
+public class Hello {
+    public static void main(String[] args) {
+        System.out.println("Hello, World!");
+    }
+}
+```
+
+When you compile with `javac Hello.java`, the compiler produces `Hello.class` containing **bytecode** — an intermediate representation that is NOT machine code for any specific CPU.
+
+**Bytecode** is a set of instructions for the JVM, not for Intel x86 or ARM. That's why the same `.class` file runs on:
+- Windows (x86 JVM)
+- macOS (ARM JVM on Apple Silicon)
+- Linux (x86 JVM on servers)
+- Android (via Dalvik/ART, which understands Java bytecode)
+
+You can inspect bytecode yourself:
+
+```bash
+javap -c Hello.class
+```
+
+This shows the actual bytecode instructions:
+```
+0: getstatic     #7    // Field java/lang/System.out
+3: ldc           #13   // String Hello, World!
+5: invokevirtual #15   // Method java/io/PrintStream.println
+8: return
+```
+
+<Callout type="warning" title="Common Misconception">
+"Java is interpreted, so it's slow." This is **wrong**. Java starts interpreted, but the JIT compiler converts frequently-used code paths to native machine code. After warm-up, Java performance rivals C++ for long-running server applications. Benchmarks like TechEmpower consistently show Java frameworks in the top tier.
+</Callout>
+
+---
+
+## Hello World — Your First Java Program
+
+<Playground
+  title="Hello World"
+  description="The simplest Java program. Every Java application needs a class and a main method."
+  code={`public class Main {
+    public static void main(String[] args) {
+        System.out.println("Hello, World!");
+    }
+}`}
+/>
+
+**Every token in this program matters. Let's break it down:**
+
+| Token | Meaning |
+|-------|---------|
+| `public` | Access modifier — this class/method is visible to everyone |
+| `class` | Declares a class — everything in Java lives inside a class |
+| `Main` | Class name — must match the filename (`Main.java`) |
+| `static` | This method belongs to the class, not an instance — JVM can call it without creating an object |
+| `void` | Return type — this method returns nothing |
+| `main` | Method name — the JVM looks for exactly this signature as the entry point |
+| `String[] args` | Command-line arguments passed when running `java Main arg1 arg2` |
+| `System.out.println` | `System` is a class, `out` is a static `PrintStream` field, `println` is a method that prints + newline |
+
+---
+
+## The `main()` Method Signature
+
+The JVM requires an **exact signature** to start your program:
+
+```java
+public static void main(String[] args)
+```
+
+**Why each modifier is required:**
+
+- **`public`** — The JVM needs to call this from outside your class
+- **`static`** — The JVM calls this without creating an object of your class (because no object exists yet at startup)
+- **`void`** — The entry point doesn't return anything (use `System.exit(code)` for exit codes)
+- **`String[] args`** — Receives command-line arguments. You can also write `String... args` (varargs) — both work
+
+**Valid variations (all work):**
+```java
+public static void main(String[] args)      // standard
+public static void main(String args[])      // C-style array
+public static void main(String... args)     // varargs
+static public void main(String[] args)      // modifier order doesn't matter
+```
+
+**Invalid (won't run):**
+```java
+public void main(String[] args)             // missing static
+public static int main(String[] args)       // wrong return type
+public static void main()                   // missing parameter
+```
+
+<Callout type="info" title="Java 21+ Enhancement">
+Since Java 21 (preview) and finalized in Java 23, you can write programs without the full ceremony:
+
+```java
+// Instance main method (Java 21+)
+void main() {
+    System.out.println("Simpler!");
+}
+```
+
+This is for learning and scripting — production code still uses the classic signature.
+</Callout>
+
+---
+
+## Command Line Arguments
+
+When you run `java Main hello world 42`, the `args` array contains:
+
+```java
+args[0] = "hello"
+args[1] = "world"
+args[2] = "42"    // Still a String — you must parse it: Integer.parseInt(args[2])
+```
+
+<Playground
+  title="Command Line Arguments"
+  description="Access and process arguments passed to the program"
+  code={`public class Main {
+    public static void main(String[] args) {
+        System.out.println("Number of arguments: " + args.length);
+
+        for (int i = 0; i < args.length; i++) {
+            System.out.println("args[" + i + "] = " + args[i]);
+        }
+
+        // args is empty when no arguments are passed
+        if (args.length == 0) {
+            System.out.println("No arguments provided.");
+        }
+    }
+}`}
+/>
+
+**Key facts:**
+- `args` is never null — it's an empty array `String[0]` when no arguments are passed
+- All arguments are Strings — numeric arguments need parsing
+- Arguments are split by whitespace. Use quotes for multi-word args: `java Main "hello world"`
+
+---
+
+## Java Naming Conventions
+
+Java has strict naming conventions that every professional codebase follows. Breaking them won't cause compiler errors, but it will cause code review rejections.
+
+| Element | Convention | Example |
+|---------|-----------|---------|
+| **Class** | PascalCase (UpperCamelCase) | `HashMap`, `ArrayList`, `UserService` |
+| **Interface** | PascalCase | `Comparable`, `Serializable`, `Runnable` |
+| **Method** | camelCase | `getName()`, `calculateTotal()`, `isEmpty()` |
+| **Variable** | camelCase | `firstName`, `totalCount`, `isActive` |
+| **Constant** | SCREAMING_SNAKE_CASE | `MAX_VALUE`, `DEFAULT_TIMEOUT`, `PI` |
+| **Package** | all lowercase, dot-separated | `com.company.project.module` |
+| **Enum** | PascalCase (type), UPPER_CASE (values) | `enum Color { RED, GREEN, BLUE }` |
+
+<Callout type="warning" title="Common Mistake">
+Don't name variables with single letters except in loops (`i`, `j`, `k`) or lambdas (`x -> x * 2`). Names like `int a = 5;` or `String s = "hello";` are fine in examples but rejected in code reviews. Use `int retryCount = 5;` or `String greeting = "hello";`.
+</Callout>
+
+---
+
+## Java Identifiers
+
+An **identifier** is any name you give to a class, method, variable, or label. Rules:
+
+**Allowed:**
+- Letters (a-z, A-Z), digits (0-9), underscore `_`, dollar sign `$`
+- Can START with a letter, `_`, or `$`
+- Unicode is supported — `int café = 42;` is valid (but don't do this)
+
+**Not allowed:**
+- Cannot start with a digit — `2name` is invalid
+- Cannot be a Java keyword — `int class = 5;` is a compiler error
+- Cannot contain spaces or special characters (except `_` and `$`)
+
+```java
+// Valid identifiers
+int age = 25;
+String _name = "Java";
+double $salary = 50000.0;
+int MAX_SIZE = 100;
+String café = "coffee";     // Valid but avoid non-ASCII
+
+// Invalid identifiers
+int 2fast = 10;              // starts with digit
+String my-name = "Java";    // contains hyphen
+boolean class = true;        // 'class' is a keyword
+```
+
+---
+
+## Java Keywords (53 Reserved Words)
+
+Java has **53 reserved keywords** that cannot be used as identifiers. You don't need to memorize every one, but you should recognize them all:
+
+**Access Modifiers:** `public`, `private`, `protected`
+
+**Class/Object:** `class`, `interface`, `enum`, `extends`, `implements`, `abstract`, `new`, `this`, `super`, `instanceof`
+
+**Data Types:** `byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`, `void`
+
+**Control Flow:** `if`, `else`, `switch`, `case`, `default`, `for`, `while`, `do`, `break`, `continue`, `return`
+
+**Exception:** `try`, `catch`, `finally`, `throw`, `throws`
+
+**Modifiers:** `static`, `final`, `synchronized`, `volatile`, `transient`, `native`, `strictfp`
+
+**Package:** `package`, `import`
+
+**Other:** `assert`, `const` (reserved, unused), `goto` (reserved, unused)
+
+**Contextual keywords (not reserved, but have meaning in context):** `var`, `yield`, `record`, `sealed`, `permits`, `non-sealed`
+
+<Callout type="tip" title="Interview Tip">
+If asked "How many keywords does Java have?", say **53 reserved words**, but note that `const` and `goto` are reserved but not used — they exist to give better error messages if C/C++ developers accidentally use them. Also mention that `var`, `record`, and `sealed` are contextual keywords added in newer versions — they have special meaning in specific contexts but can still be used as variable names.
+</Callout>
+
+---
+
+## Java Literals
+
+A **literal** is a fixed value written directly in source code:
+
+```java
+// Integer literals
+int decimal = 42;              // base 10
+int hex = 0x2A;                // base 16 (prefix 0x)
+int octal = 052;               // base 8 (prefix 0)
+int binary = 0b101010;         // base 2 (prefix 0b, Java 7+)
+long bigNumber = 42L;          // L suffix for long
+int readable = 1_000_000;      // underscores for readability (Java 7+)
+
+// Floating-point literals
+double d = 3.14;               // double by default
+float f = 3.14f;               // f suffix for float
+double sci = 1.5e10;           // scientific notation
+
+// Character literals
+char letter = 'A';             // single quotes
+char unicode = '\u0041';       // Unicode escape (also 'A')
+char newline = '\n';           // escape sequence
+
+// String literal
+String s = "Hello";            // double quotes
+
+// Boolean literals
+boolean yes = true;
+boolean no = false;
+
+// Null literal
+String nothing = null;         // absence of a reference
+```
+
+**Key facts interviewers test:**
+- Integer literals are `int` by default. Use `L` for long: `long x = 2147483648L;`
+- Floating-point literals are `double` by default. Use `f` for float: `float x = 3.14f;`
+- You can use underscores in numeric literals for readability: `1_000_000` (Java 7+)
+- `null` is not a keyword — it's a literal. But you can't use it as an identifier.
+
+---
+
+## Comments in Java
+
+Java supports three types of comments:
+
+```java
+// Single-line comment — everything after // on this line is ignored
+
+/*
+ * Multi-line comment
+ * Spans multiple lines
+ * Used for temporarily disabling code or longer explanations
+ */
+
+/**
+ * Documentation comment (Javadoc)
+ * Processed by the javadoc tool to generate HTML documentation.
+ *
+ * @author Your Name
+ * @version 1.0
+ * @param args command-line arguments
+ * @return nothing (void)
+ * @throws Exception if something goes wrong
+ * @see java.lang.String
+ * @since 1.0
+ * @deprecated Use newMethod() instead
+ */
+public static void main(String[] args) { }
+```
+
+**Common Javadoc tags:**
+
+| Tag | Purpose |
+|-----|---------|
+| `@param name description` | Documents a method parameter |
+| `@return description` | Documents the return value |
+| `@throws ExceptionType description` | Documents an exception |
+| `@author name` | Author of the class |
+| `@version number` | Version of the class |
+| `@since version` | When this API was introduced |
+| `@deprecated explanation` | Marks as deprecated with migration guidance |
+| `@see reference` | Cross-reference to another class/method |
+| `{@code text}` | Inline code in Javadoc (renders as monospace) |
+| `{@link Class#method}` | Clickable link to another API element |
+
+<Callout type="warning" title="Common Mistake">
+Don't write comments that repeat the code:
+
+```java
+// BAD: Restating the obvious
+int age = 25; // sets age to 25
+
+// GOOD: Explaining WHY
+int age = 25; // Default age for new users without profile data
+```
+
+Comments should explain **why**, not **what**. The code itself tells you what's happening.
+</Callout>
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Filename must match class name**
+```java
+// File: Hello.java
+public class Hello { }  // ✅ Correct — matches filename
+public class Main { }   // ❌ Compiler error — doesn't match Hello.java
+```
+
+**2. Only one public class per file**
+```java
+// File: App.java
+public class App { }     // ✅ One public class
+class Helper { }          // ✅ Package-private class — fine in same file
+public class Other { }    // ❌ Second public class — compiler error
+```
+
+**3. Forgetting that `String[] args` is never null**
+```java
+// No need for null check
+if (args != null) { }     // ❌ Unnecessary — args is always a non-null array
+
+// Just check length
+if (args.length > 0) { }  // ✅ Correct way to check for arguments
+```
+
+**4. Confusing `System.out.println` vs `System.out.print`**
+```java
+System.out.println("A");  // Prints "A" + newline
+System.out.print("A");    // Prints "A" — no newline
+System.out.printf("Age: %d%n", 25); // Formatted output — %n for platform-independent newline
+```
+
+**5. Case sensitivity**
+```java
+String name = "Java";
+String Name = "Different";  // This is a DIFFERENT variable
+// Java is fully case-sensitive — 'name' and 'Name' are not the same
+```
+
+---
+
+## Comparisons
+
+| Feature | Java | C++ | Python |
+|---------|------|-----|--------|
+| Compilation | To bytecode (.class) | To machine code | Interpreted (or bytecode in CPython) |
+| Memory management | Automatic (GC) | Manual (new/delete) | Automatic (GC) |
+| Type system | Static, strong | Static, weak | Dynamic, strong |
+| Platform independence | Yes (JVM) | No (recompile per OS) | Yes (interpreter) |
+| Performance | Near-native (JIT) | Native | Slower |
+| Use case | Enterprise, Android, backend | Systems, games, embedded | Data science, scripting, ML |
+| Entry point | `public static void main(String[] args)` | `int main(int argc, char* argv[])` | No required entry point |
+
+| JDK Distribution | Vendor | Free for Production? | Best For |
+|------------------|--------|---------------------|----------|
+| **OpenJDK** | Oracle/Community | Yes | Standard choice |
+| **Amazon Corretto** | AWS | Yes | AWS deployments |
+| **Eclipse Temurin** | Adoptium | Yes | Most popular community build |
+| **Azul Zulu** | Azul Systems | Yes (Community) | Enterprise support available |
+| **Oracle JDK** | Oracle | Requires license (17+: free again) | Oracle support contracts |
+| **GraalVM** | Oracle | Community edition free | Ahead-of-time compilation, polyglot |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "What is Java? Why is it platform-independent?"**
+
+> Java is a strongly-typed, object-oriented language that compiles source code to bytecode — an intermediate representation that runs on the JVM. Platform independence comes from this two-step process: you compile once to bytecode, and the JVM on each OS translates it to native machine code. The bytecode is universal; the JVM is platform-specific.
+
+**Q2: "Explain JDK vs JRE vs JVM."**
+
+> JVM is the runtime engine that executes bytecode. JRE is the JVM plus standard class libraries — enough to run Java programs. JDK is the JRE plus development tools like the compiler (`javac`), debugger, and profiler. As a developer, you install the JDK. Since Java 11, the standalone JRE is no longer distributed.
+
+**Q3: "Why is the `main` method `static`?"**
+
+> Because the JVM needs to call it before any objects exist. At application startup, no instances of your class have been created yet, so the entry point must be a class-level method. Making it static means the JVM can invoke it as `Main.main(args)` without needing `new Main()`.
+
+**Q4: "Can we have multiple `main` methods in a Java program?"**
+
+> Yes. Each class can have its own `main` method. The JVM uses the class you specify when running: `java ClassName`. This is useful for testing individual classes. But only one class is the entry point.
+
+**Q5: "Is `var` a keyword in Java?"**
+
+> No, `var` is a **contextual keyword** (or reserved type name) introduced in Java 10. It's only recognized by the compiler in local variable declarations with initializers. You can still name a variable `var` — `int var = 5;` compiles. But `var var = 5;` also compiles because the compiler distinguishes the type inference `var` from the variable name.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What does the JVM do with 'hot' methods during program execution?"
+  options={[
+    { text: "Deletes them to free memory" },
+    { text: "Interprets them more slowly for accuracy" },
+    { text: "Compiles them to native machine code via JIT for faster execution", correct: true, explanation: "The JIT (Just-In-Time) compiler identifies frequently-called methods and compiles their bytecode directly to native machine code, bypassing interpretation. This is why Java gets faster the longer it runs." },
+    { text: "Sends them to a remote server for processing" }
+  ]}
+/>
+
+<Quiz
+  question="What happens if you change 'public static void main' to 'public static int main' in Java?"
+  options={[
+    { text: "The program runs but returns 0 by default" },
+    { text: "The program compiles but the JVM throws an error at runtime — it can't find a valid entry point", correct: true, explanation: "The JVM looks for an exact signature: public static void main(String[] args). If the return type is 'int' instead of 'void', the JVM treats it as a regular method and reports 'Main method not found in class'." },
+    { text: "The program won't compile" },
+    { text: "The program works exactly the same way" }
+  ]}
+/>
+
+<Quiz
+  question="Which statement about Java keywords is correct?"
+  options={[
+    { text: "'goto' is a keyword that works like in C/C++", explanation: "'goto' is reserved but has no implementation in Java. It exists so the compiler gives a clear error message instead of a confusing one." },
+    { text: "'null' is a keyword in Java", explanation: "'null' is a literal, not a keyword. It represents the absence of a reference." },
+    { text: "'var' is a keyword added in Java 10", explanation: "'var' is a contextual keyword (reserved type name), not a full keyword. You can still use 'var' as a variable name." },
+    { text: "'const' is reserved but not implemented in Java", correct: true, explanation: "Both 'const' and 'goto' are reserved words that have no implementation. They exist to prevent confusion for C/C++ developers. Java uses 'final' instead of 'const'." }
+  ]}
+/>
+
+<Quiz
+  question="What is the output of: System.out.println(0b1010 + 010 + 10)?"
+  hint="0b prefix = binary, 0 prefix = octal, no prefix = decimal"
+  options={[
+    { text: "101010" },
+    { text: "30" },
+    { text: "28", correct: true, explanation: "0b1010 is binary for 10 (decimal). 010 is octal for 8 (decimal). 10 is decimal 10. Sum: 10 + 8 + 10 = 28. This is a classic trap question — the octal literal 010 is NOT decimal 10." },
+    { text: "1028" }
+  ]}
+/>
+
+<Quiz
+  question="Which of these is a valid Java identifier?"
+  options={[
+    { text: "2ndPlace", explanation: "Identifiers cannot start with a digit." },
+    { text: "my-variable", explanation: "Hyphens are not allowed in identifiers." },
+    { text: "$amount", correct: true, explanation: "Identifiers can start with $, _, or a letter. '$amount' is valid, though the convention is to avoid $ in user code (it's used by the compiler for inner class names)." },
+    { text: "class", explanation: "'class' is a reserved keyword and cannot be used as an identifier." }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="core-java"
+  cards={[
+    {
+      front: "What are the 3 components of the Java platform, from smallest to largest?",
+      back: "JVM (executes bytecode) → JRE (JVM + libraries, runs programs) → JDK (JRE + compiler + tools, develops programs)"
+    },
+    {
+      front: "Is the JVM platform-independent?",
+      back: "No. The JVM is platform-DEPENDENT (different binary per OS). But the BYTECODE it runs IS platform-independent. That's how 'Write Once, Run Anywhere' works."
+    },
+    {
+      front: "Why is the main method static?",
+      back: "Because the JVM calls it before any objects exist. No instance of the class has been created yet at startup, so the entry point must be a class-level (static) method."
+    },
+    {
+      front: "How many reserved keywords does Java have?",
+      back: "53 reserved words. Includes 'const' and 'goto' (reserved but unused). 'var', 'record', and 'sealed' are contextual keywords, not reserved."
+    },
+    {
+      front: "What is bytecode?",
+      back: "An intermediate representation produced by javac. It's NOT machine code for any CPU — it's instruction set for the JVM. The JVM then interprets it or JIT-compiles it to native code."
+    },
+    {
+      front: "What does JIT stand for, and what does it do?",
+      back: "Just-In-Time compiler. It identifies 'hot' methods (called frequently) and compiles their bytecode to native machine code at runtime, bypassing interpretation for speed."
+    },
+    {
+      front: "What is the default value of integer literals and floating-point literals?",
+      back: "Integer literals are 'int' by default (use L suffix for long). Floating-point literals are 'double' by default (use f suffix for float). Forgetting the suffix causes compilation errors."
+    },
+    {
+      front: "What is the octal literal 010 in decimal?",
+      back: "8. The prefix 0 means octal (base 8). 010 = 1×8 + 0 = 8. This is a classic interview trap."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **JVM is platform-dependent, bytecode is platform-independent** — this distinction is the core of "Write Once, Run Anywhere" and the most common gotcha in interviews.
+
+2. **`public static void main(String[] args)`** must be exact — `static` because no object exists at startup, `void` because the JVM expects no return, `String[]` because arguments are always strings.
+
+3. **Java has 53 reserved words**, but `const` and `goto` are unused. Newer contextual keywords like `var`, `record`, and `sealed` are NOT reserved — you can use them as variable names.
+
+4. **Watch out for octal literals** — `010` is 8, not 10. Any integer starting with `0` is octal. Use `0x` for hex, `0b` for binary.
+
+5. **The JIT compiler is why Java is fast** — it doesn't stay interpreted. Hot paths are compiled to native code, which is why Java servers perform better the longer they run (warm-up period).

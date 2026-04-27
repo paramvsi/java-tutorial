@@ -1,0 +1,661 @@
+---
+title: "Data Types"
+description: "Primitives, wrapper classes, type casting, autoboxing traps, BigDecimal precision, and type promotion rules — the questions that catch even experienced developers"
+topic: "core-java"
+order: 2
+difficulty: "beginner"
+estimatedMinutes: 25
+tags: ["primitives", "wrapper-classes", "autoboxing", "type-casting", "BigDecimal", "type-promotion", "narrowing", "widening"]
+---
+
+# Data Types
+
+This topic catches more experienced developers than beginners. Everyone knows `int` and `String`, but interviewers love questions about autoboxing traps, floating-point precision, type promotion in expressions, and the `==` vs `.equals()` difference on wrapper classes. If you've ever been burned by `Double.NaN == Double.NaN` returning `false` or `Integer.valueOf(127) == Integer.valueOf(127)` returning `true` but `128` returning `false` — this section explains exactly why.
+
+---
+
+## The 8 Primitive Types
+
+Java has exactly **8 primitive types**. Everything else is an object (reference type). This is a fundamental design decision — primitives live on the stack, objects live on the heap.
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                    JAVA TYPE SYSTEM                      │
+├──────────────────────┬──────────────────────────────────┤
+│   PRIMITIVE (8)      │   REFERENCE (everything else)    │
+│   Lives on stack     │   Lives on heap                  │
+│   Stores value       │   Stores memory address          │
+│   No methods         │   Has methods                    │
+│   Cannot be null     │   Can be null                    │
+├──────────────────────┼──────────────────────────────────┤
+│   byte, short,       │   String, Integer, List,         │
+│   int, long,         │   arrays, your classes,          │
+│   float, double,     │   interfaces...                  │
+│   char, boolean      │                                  │
+└──────────────────────┴──────────────────────────────────┘
+```
+
+### Complete Reference Table
+
+| Type | Size | Min Value | Max Value | Default | Example |
+|------|------|-----------|-----------|---------|---------|
+| `byte` | 1 byte (8 bits) | -128 | 127 | `0` | `byte b = 100;` |
+| `short` | 2 bytes (16 bits) | -32,768 | 32,767 | `0` | `short s = 30000;` |
+| `int` | 4 bytes (32 bits) | -2,147,483,648 | 2,147,483,647 (~2.1 billion) | `0` | `int i = 42;` |
+| `long` | 8 bytes (64 bits) | -9.2 × 10¹⁸ | 9.2 × 10¹⁸ | `0L` | `long l = 42L;` |
+| `float` | 4 bytes (32 bits) | ~±1.4 × 10⁻⁴⁵ | ~±3.4 × 10³⁸ | `0.0f` | `float f = 3.14f;` |
+| `double` | 8 bytes (64 bits) | ~±4.9 × 10⁻³²⁴ | ~±1.8 × 10³⁰⁸ | `0.0d` | `double d = 3.14;` |
+| `char` | 2 bytes (16 bits) | `\u0000` (0) | `\uFFFF` (65,535) | `\u0000` | `char c = 'A';` |
+| `boolean` | JVM-specific* | `false` | `true` | `false` | `boolean b = true;` |
+
+*The JVM specification doesn't define a precise size for `boolean`. In practice, most JVMs use 1 byte for a `boolean` field and 4 bytes (as `int`) for local boolean variables.
+
+<Callout type="tip" title="Interview Tip">
+Memorize `int` max: **~2.1 billion** (2³¹ - 1 = 2,147,483,647). This comes up constantly: "Can you store a phone number in an int?" No — phone numbers can exceed 2.1 billion and shouldn't lose leading zeros. Use `String`. "Can you store a Unix timestamp in an int?" Depends — seconds since 1970 overflow `int` in 2038 (the Y2K38 problem). Use `long`.
+</Callout>
+
+---
+
+## Integer Types: byte, short, int, long
+
+### When to Use Which
+
+| Type | Use When |
+|------|----------|
+| `byte` | Reading binary data, file I/O, network streams, pixel values (0-255 unsigned via `& 0xFF`) |
+| `short` | Rarely — legacy code, very memory-constrained environments |
+| `int` | **Default choice** for all integers. Loop counters, indexes, quantities, IDs |
+| `long` | Timestamps, file sizes, database IDs, anything > 2.1 billion |
+
+### Literal Suffixes and Bases
+
+<Playground
+  title="Integer Literal Types"
+  description="Different ways to write integer values in Java"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // Decimal (default)
+        int decimal = 42;
+
+        // Hexadecimal (prefix 0x)
+        int hex = 0x2A;          // 42
+
+        // Octal (prefix 0) — CAREFUL!
+        int octal = 052;         // 42, NOT 52
+
+        // Binary (prefix 0b, Java 7+)
+        int binary = 0b101010;   // 42
+
+        // Underscores for readability (Java 7+)
+        long billion = 1_000_000_000L;
+
+        // Long suffix required for values > int range
+        long big = 2_147_483_648L;  // Without L: compiler error
+
+        System.out.println("All equal 42: " + 
+            (decimal == hex && hex == octal && octal == binary));
+        System.out.println("Billion: " + billion);
+    }
+}`}
+/>
+
+<Callout type="warning" title="Common Trap">
+`int x = 2147483648;` does NOT compile — the literal `2147483648` overflows `int` even if you're trying to assign it to a `long`. You must write `long x = 2147483648L;`. The compiler evaluates the literal as `int` first, and it doesn't fit.
+</Callout>
+
+---
+
+## Floating-Point Types: float and double
+
+**`double` is the default.** Any decimal literal like `3.14` is a `double`. Use `float` only when memory matters (graphics, large arrays of floats).
+
+<Playground
+  title="Floating-Point Precision Trap"
+  description="Why you should NEVER use float/double for money"
+  code={`public class Main {
+    public static void main(String[] args) {
+        // The classic precision bug
+        System.out.println(0.1 + 0.2);          // 0.30000000000000004
+        System.out.println(0.1 + 0.2 == 0.3);   // false!
+
+        // float has ~7 digits of precision
+        float f = 1234567890.123456789f;
+        System.out.println("float:  " + f);      // 1.23456794E9 — lost precision
+
+        // double has ~15 digits of precision
+        double d = 1234567890.123456789;
+        System.out.println("double: " + d);       // 1.2345678901234568E9
+
+        // Special values
+        System.out.println(1.0 / 0.0);            // Infinity
+        System.out.println(-1.0 / 0.0);           // -Infinity
+        System.out.println(0.0 / 0.0);            // NaN
+
+        // NaN is not equal to anything, including itself!
+        double nan = Double.NaN;
+        System.out.println(nan == nan);            // false
+        System.out.println(Double.isNaN(nan));     // true (correct way)
+    }
+}`}
+/>
+
+**Critical rules:**
+- `0.1 + 0.2 != 0.3` — IEEE 754 binary floating-point cannot represent 0.1 exactly
+- **Never use `float`/`double` for money.** Use `BigDecimal` or store cents as `long`
+- `NaN == NaN` returns `false` — use `Double.isNaN()` instead
+- `1.0 / 0.0` returns `Infinity` (not an exception!) — only integer `1 / 0` throws `ArithmeticException`
+
+---
+
+## char Type
+
+`char` is a **16-bit unsigned integer** representing a Unicode character (UTF-16 code unit):
+
+```java
+char letter = 'A';           // Character literal (single quotes)
+char unicode = '\u0041';     // Unicode escape — also 'A'
+char number = 65;            // Numeric value — also 'A' (ASCII 65)
+char emoji = '☕';           // Unicode works — but some emoji need 2 chars (surrogate pairs)
+
+// char is numeric — arithmetic works
+char a = 'A';
+char b = (char)(a + 1);     // 'B' — cast needed because a+1 promotes to int
+int diff = 'Z' - 'A';       // 25
+
+// Check character properties
+Character.isLetter('A');     // true
+Character.isDigit('7');      // true
+Character.toUpperCase('a');  // 'A'
+```
+
+<Callout type="info" title="char vs String">
+`char` uses **single quotes**: `'A'`. `String` uses **double quotes**: `"A"`. They are completely different types. `char` is a primitive; `String` is an object. You cannot assign `"A"` to a `char` or `'A'` to a `String`.
+</Callout>
+
+---
+
+## boolean Type
+
+`boolean` can only be `true` or `false`. Unlike C/C++, you **cannot** use integers as booleans:
+
+```java
+boolean flag = true;
+
+// This does NOT work in Java (works in C/C++)
+// if (1) { }           // Compiler error: incompatible types
+// boolean b = 0;       // Compiler error
+
+// Must use actual boolean expressions
+if (flag) { }           // OK
+if (x > 0) { }          // OK — comparison returns boolean
+```
+
+---
+
+## Default Values
+
+Instance variables (fields) get default values. Local variables do **NOT** — using an uninitialized local variable is a compiler error.
+
+```java
+public class Defaults {
+    // Instance variables — get defaults
+    int number;          // 0
+    double decimal;      // 0.0
+    boolean flag;        // false
+    char character;      // '\u0000' (null character, not 'null')
+    String text;         // null (reference types default to null)
+
+    public void method() {
+        // Local variables — NO defaults
+        int x;
+        // System.out.println(x);  // Compiler error: variable x might not have been initialized
+        x = 5;
+        System.out.println(x);     // OK now
+    }
+}
+```
+
+<Callout type="tip" title="Interview Tip">
+"What is the default value of a local variable?" is a **trick question**. Local variables have **no default value**. The compiler forces you to initialize them before use. Only instance variables and static variables get defaults.
+</Callout>
+
+---
+
+## Type Casting (Widening and Narrowing)
+
+### Widening (Implicit) — Safe, Automatic
+
+Goes from smaller to larger type. No data loss possible:
+
+```
+byte → short → int → long → float → double
+                 ↑
+                char
+```
+
+```java
+int i = 42;
+long l = i;        // Widening — automatic, no cast needed
+double d = l;      // Widening — int to double
+float f = i;       // Widening — but may lose precision for large ints!
+```
+
+<Callout type="warning" title="Subtle Bug">
+`int` → `float` is considered widening (automatic), but `float` only has ~7 digits of precision. So `int i = 123456789; float f = i;` gives `f = 1.23456792E8` — **precision loss** despite being a "widening" conversion. For exact values, go directly to `double`.
+</Callout>
+
+### Narrowing (Explicit) — Risky, Requires Cast
+
+Goes from larger to smaller type. **Data loss possible**:
+
+```java
+double d = 3.99;
+int i = (int) d;        // 3 — truncates, does NOT round!
+
+long big = 130;
+byte b = (byte) big;    // -126 — overflow wraps around!
+
+int large = 256;
+byte small = (byte) large;  // 0 — 256 mod 256 = 0
+```
+
+**Key rules:**
+- Narrowing **truncates** decimals — it never rounds
+- Narrowing integer types wraps around using modular arithmetic
+- You must always write the explicit cast `(type)` — the compiler won't do it silently
+
+---
+
+## Autoboxing and Unboxing
+
+Java automatically converts between primitives and their wrapper classes:
+
+```java
+// Autoboxing: primitive → wrapper (automatic)
+Integer num = 42;         // compiler converts to Integer.valueOf(42)
+Double d = 3.14;          // compiler converts to Double.valueOf(3.14)
+
+// Unboxing: wrapper → primitive (automatic)
+int x = num;              // compiler converts to num.intValue()
+double y = d;             // compiler converts to d.doubleValue()
+```
+
+### The Integer Cache Trap
+
+This is one of the **most famous Java interview questions**:
+
+<Playground
+  title="Integer Cache Trap"
+  description="Why == works for some Integer values but not others"
+  code={`public class Main {
+    public static void main(String[] args) {
+        Integer a = 127;
+        Integer b = 127;
+        System.out.println(a == b);       // true — same cached object
+
+        Integer c = 128;
+        Integer d = 128;
+        System.out.println(c == d);       // false — different objects!
+
+        // Always use .equals() for wrapper comparison
+        System.out.println(c.equals(d));  // true — correct way
+
+        // WHY? Integer.valueOf() caches -128 to 127
+        // Values in that range return the same object
+        // Values outside create new objects
+        System.out.println(Integer.valueOf(127) == Integer.valueOf(127));  // true
+        System.out.println(Integer.valueOf(128) == Integer.valueOf(128));  // false
+    }
+}`}
+/>
+
+**Why this happens:**
+- `Integer.valueOf()` caches values from **-128 to 127** (required by the JLS)
+- When you write `Integer a = 127`, the compiler calls `Integer.valueOf(127)`, which returns a cached instance
+- `127 == 127` → same object → `true`
+- `128 == 128` → different objects → `false`
+- **Always use `.equals()` for wrapper class comparison**
+
+### NullPointerException from Unboxing
+
+```java
+Integer num = null;
+int x = num;          // NullPointerException at runtime!
+                      // Compiler converts to num.intValue(), which is null.intValue()
+
+// Safe pattern
+int x = (num != null) ? num : 0;
+
+// Or with Optional (Java 8+)
+int x = Optional.ofNullable(num).orElse(0);
+```
+
+<Callout type="error" title="Production Bug Alert">
+Unboxing `null` is a **top-5 production bug** in Java. It happens constantly with database results, JSON deserialization, and map lookups. If a method returns `Integer` (not `int`), always null-check before unboxing.
+</Callout>
+
+---
+
+## Wrapper Classes
+
+Every primitive has a corresponding wrapper class in `java.lang`:
+
+| Primitive | Wrapper | Parse Method | Key Constant |
+|-----------|---------|-------------|--------------|
+| `byte` | `Byte` | `Byte.parseByte("42")` | `Byte.MAX_VALUE` (127) |
+| `short` | `Short` | `Short.parseShort("42")` | `Short.MAX_VALUE` (32767) |
+| `int` | `Integer` | `Integer.parseInt("42")` | `Integer.MAX_VALUE` (2147483647) |
+| `long` | `Long` | `Long.parseLong("42")` | `Long.MAX_VALUE` |
+| `float` | `Float` | `Float.parseFloat("3.14")` | `Float.NaN`, `Float.POSITIVE_INFINITY` |
+| `double` | `Double` | `Double.parseDouble("3.14")` | `Double.NaN`, `Double.MAX_VALUE` |
+| `char` | `Character` | — | `Character.isLetter()`, `isDigit()` |
+| `boolean` | `Boolean` | `Boolean.parseBoolean("true")` | `Boolean.TRUE`, `Boolean.FALSE` |
+
+**When to use wrappers instead of primitives:**
+- Collections require objects: `List<Integer>` not `List<int>` (until Project Valhalla)
+- When a value can be `null` (database nullable columns)
+- Generic type parameters: `Optional<Integer>`, `Map<String, Double>`
+- When you need utility methods: `Integer.toBinaryString(42)`, `Integer.bitCount(42)`
+
+---
+
+## BigInteger and BigDecimal
+
+### BigDecimal — For Money and Exact Arithmetic
+
+```java
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+// NEVER do this (uses double internally — precision lost)
+BigDecimal bad = new BigDecimal(0.1);
+System.out.println(bad);    // 0.1000000000000000055511151231257827021181583404541015625
+
+// ALWAYS use String constructor or valueOf
+BigDecimal good = new BigDecimal("0.1");
+System.out.println(good);   // 0.1
+
+// Arithmetic
+BigDecimal price = new BigDecimal("19.99");
+BigDecimal tax = new BigDecimal("0.08");
+BigDecimal total = price.add(price.multiply(tax))
+    .setScale(2, RoundingMode.HALF_UP);
+System.out.println(total);  // 21.59
+
+// Comparison — DO NOT use equals()!
+BigDecimal a = new BigDecimal("1.0");
+BigDecimal b = new BigDecimal("1.00");
+System.out.println(a.equals(b));     // false! (different scale)
+System.out.println(a.compareTo(b));  // 0 (correct — they're equal in value)
+```
+
+<Callout type="warning" title="BigDecimal.equals() Trap">
+`new BigDecimal("1.0").equals(new BigDecimal("1.00"))` returns **false** because `equals()` compares both value AND scale. Always use `compareTo() == 0` for value comparison.
+</Callout>
+
+### BigInteger — For Arbitrarily Large Integers
+
+```java
+import java.math.BigInteger;
+
+BigInteger huge = new BigInteger("99999999999999999999999999999");
+BigInteger result = huge.multiply(huge);  // No overflow — grows as needed
+
+// Useful for cryptography, very large factorials, etc.
+BigInteger factorial = BigInteger.ONE;
+for (int i = 1; i <= 100; i++) {
+    factorial = factorial.multiply(BigInteger.valueOf(i));
+}
+// 100! = 93326215443944152681699238856266700490715968264381621468592963895217599993229915608941463976156518286253697920827223758251185210916864000000000000000000000000
+```
+
+---
+
+## Type Promotion in Expressions
+
+When you mix types in an expression, Java promotes values to the "wider" type:
+
+**Rules (memorize these):**
+1. If either operand is `double` → result is `double`
+2. If either operand is `float` → result is `float`
+3. If either operand is `long` → result is `long`
+4. **Otherwise → result is `int`** (even if both operands are `byte` or `short`)
+
+<Playground
+  title="Type Promotion Surprises"
+  description="Rule 4 catches almost everyone — byte + byte = int, not byte"
+  code={`public class Main {
+    public static void main(String[] args) {
+        byte a = 10;
+        byte b = 20;
+        // byte c = a + b;      // Compiler error! a + b is promoted to int
+        byte c = (byte)(a + b); // Must cast back to byte
+        int d = a + b;          // This works — int can hold the promoted result
+
+        short s1 = 100;
+        short s2 = 200;
+        // short s3 = s1 + s2;  // Compiler error! promoted to int
+        int s3 = s1 + s2;       // OK
+
+        // Mixed types
+        int i = 5;
+        double result = i / 2;      // 2.0 — integer division happens FIRST (5/2=2), then widens
+        double correct = i / 2.0;   // 2.5 — 2.0 is double, so i promotes to double first
+
+        System.out.println("byte + byte = int: " + d);
+        System.out.println("5 / 2 = " + (i / 2));        // 2 (integer division)
+        System.out.println("5 / 2.0 = " + (i / 2.0));    // 2.5 (double division)
+
+        // char arithmetic
+        char ch = 'A';
+        // char next = ch + 1;    // Compiler error! ch + 1 is int
+        char next = (char)(ch + 1); // 'B'
+        System.out.println(next);
+    }
+}`}
+/>
+
+<Callout type="tip" title="Interview Tip">
+"Why does `byte + byte` give `int`?" — Because the JVM doesn't have bytecode instructions for byte/short arithmetic. All byte and short operations are internally promoted to `int` before computation. This is a JVM implementation detail that leaks into the language specification.
+</Callout>
+
+---
+
+## Common Mistakes and Gotchas
+
+**1. Integer division truncates**
+```java
+int result = 7 / 2;      // 3, not 3.5
+double fix = 7.0 / 2;    // 3.5 — make at least one operand double
+double bad = (double)(7 / 2);  // 3.0 — too late! division already happened
+```
+
+**2. Comparing wrappers with `==`**
+```java
+Integer a = 200, b = 200;
+System.out.println(a == b);       // false — different objects
+System.out.println(a.equals(b));  // true — correct
+```
+
+**3. Float literal without `f` suffix**
+```java
+// float f = 3.14;     // Compiler error: possible lossy conversion from double to float
+float f = 3.14f;       // OK — f suffix tells compiler it's a float literal
+```
+
+**4. Overflow wraps silently**
+```java
+int max = Integer.MAX_VALUE;   // 2147483647
+int overflow = max + 1;        // -2147483648 — wraps to MIN_VALUE, no exception!
+// Use Math.addExact() to detect overflow
+try {
+    int safe = Math.addExact(max, 1);  // throws ArithmeticException
+} catch (ArithmeticException e) {
+    System.out.println("Overflow detected!");
+}
+```
+
+**5. `char` is unsigned**
+```java
+char c = 65535;        // OK — max unsigned 16-bit value
+char c2 = -1;          // Compiler error — char is unsigned, no negatives
+// But you can CAST: char c3 = (char) -1;  → '\uFFFF' (65535)
+```
+
+---
+
+## Comparisons
+
+| Scenario | Use This | Not This | Why |
+|----------|----------|----------|-----|
+| General integer math | `int` | `byte`, `short` | Byte/short promote to int anyway |
+| Timestamps, IDs | `long` | `int` | int overflows at 2.1 billion |
+| Money, prices | `BigDecimal` | `double` | double has precision errors |
+| Yes/no flags | `boolean` | `int` (0/1) | Java doesn't allow int as boolean |
+| Single character | `char` | `String` | char is a primitive, String is an object |
+| Nullable numbers | `Integer`, `Long` | `int`, `long` | Primitives can't be null |
+| Collections | `Integer` (wrapper) | `int` | Generics require objects |
+
+| Operation | `int` | `Integer` |
+|-----------|-------|-----------|
+| Storage | Stack (fast) | Heap (GC overhead) |
+| Null | Impossible | Possible |
+| `==` comparison | Compares value | Compares reference! |
+| Collections | Can't use | Required |
+| Default value | `0` | `null` |
+| Memory | 4 bytes | ~16 bytes (object header + value) |
+
+---
+
+## Interview Questions & Ideal Answers
+
+**Q1: "Why does `0.1 + 0.2 != 0.3` in Java?"**
+
+> Because Java uses IEEE 754 binary floating-point, which cannot represent 0.1 or 0.2 exactly in binary — just like 1/3 can't be represented exactly in decimal. The tiny representation errors accumulate. For exact decimal arithmetic, use `BigDecimal` with the String constructor.
+
+**Q2: "What is autoboxing? What are its dangers?"**
+
+> Autoboxing is the automatic conversion between primitives and their wrapper classes — `int` to `Integer` and back. The dangers are: first, `==` on autoboxed values compares references, not values, and the Integer cache only covers -128 to 127, leading to inconsistent behavior. Second, unboxing `null` throws `NullPointerException`. Third, autoboxing in tight loops creates garbage objects, hurting performance.
+
+**Q3: "Can a `byte` variable hold the value 128?"**
+
+> No. `byte` ranges from -128 to 127. Assigning 128 directly won't compile. If you cast `(byte) 128`, you get -128 due to two's complement overflow. If you need unsigned byte behavior, use `int` and mask with `& 0xFF`.
+
+**Q4: "What's the difference between `BigDecimal.equals()` and `compareTo()`?"**
+
+> `equals()` compares both value AND scale — so `1.0` and `1.00` are NOT equal. `compareTo()` compares only the numeric value — so `1.0` and `1.00` compare as equal (returns 0). For value comparison, always use `compareTo() == 0`.
+
+**Q5: "Why does `byte + byte` return `int`?"**
+
+> The JVM doesn't have arithmetic instructions for `byte` or `short`. All sub-int types are promoted to `int` before any arithmetic operation. This is a JVM implementation detail baked into the language spec. You need an explicit cast to assign the result back to a `byte`.
+
+---
+
+## Practice Quiz
+
+<Quiz
+  question="What is the output of: Integer a = 127; Integer b = 127; System.out.println(a == b);"
+  options={[
+    { text: "false" },
+    { text: "true", correct: true, explanation: "Integer.valueOf() caches values from -128 to 127. Since 127 is in the cache range, both a and b reference the SAME cached object, so == returns true. For 128 or higher, this would return false." },
+    { text: "Compiler error" },
+    { text: "NullPointerException" }
+  ]}
+/>
+
+<Quiz
+  question="What does this print? double d = 5 / 2; System.out.println(d);"
+  options={[
+    { text: "2.5" },
+    { text: "2.0", correct: true, explanation: "5 / 2 performs INTEGER division first (because both operands are int), giving 2. Then 2 is widened to double, giving 2.0. To get 2.5, at least one operand must be double: 5.0 / 2 or 5 / 2.0 or (double)5 / 2." },
+    { text: "2" },
+    { text: "Compiler error" }
+  ]}
+/>
+
+<Quiz
+  question="Which statement about NaN is correct?"
+  options={[
+    { text: "Double.NaN == Double.NaN returns true" },
+    { text: "Double.NaN > 0 returns true" },
+    { text: "Double.NaN == Double.NaN returns false", correct: true, explanation: "NaN is not equal to anything, including itself. This is defined by IEEE 754. Use Double.isNaN(value) to check for NaN. All comparisons (<, >, <=, >=, ==) with NaN return false." },
+    { text: "NaN throws ArithmeticException" }
+  ]}
+/>
+
+<Quiz
+  question="What happens with: Integer num = null; int x = num;"
+  options={[
+    { text: "x becomes 0 (default value)" },
+    { text: "Compiler error" },
+    { text: "NullPointerException at runtime", correct: true, explanation: "The compiler converts int x = num to int x = num.intValue(). Since num is null, calling intValue() on null throws NullPointerException. This is the #1 autoboxing trap in production code." },
+    { text: "x becomes null" }
+  ]}
+/>
+
+<Quiz
+  question="What is the result of: byte a = 50; byte b = 50; byte c = (byte)(a + b);"
+  options={[
+    { text: "100", correct: true, explanation: "50 + 50 = 100, which fits in a byte (-128 to 127). The cast from int back to byte is needed because a + b promotes to int, but the value 100 is within byte range so no data loss occurs." },
+    { text: "Compiler error because byte can't hold 100" },
+    { text: "-56 due to overflow" },
+    { text: "Compiler error because a + b is int" }
+  ]}
+/>
+
+---
+
+## Flashcards
+
+<Flashcard
+  topic="core-java"
+  cards={[
+    {
+      front: "What are the 8 primitive types in Java?",
+      back: "byte (1B), short (2B), int (4B), long (8B), float (4B), double (8B), char (2B), boolean (JVM-specific). Everything else is a reference type."
+    },
+    {
+      front: "What is the Integer cache range, and why does it matter?",
+      back: "Integer.valueOf() caches -128 to 127. Within this range, == on Integer objects returns true (same cached object). Outside it, == returns false (different objects). Always use .equals() for wrapper comparison."
+    },
+    {
+      front: "Why does 0.1 + 0.2 != 0.3?",
+      back: "IEEE 754 binary floating-point can't represent 0.1 or 0.2 exactly — like 1/3 in decimal. Small representation errors accumulate. Use BigDecimal for exact arithmetic."
+    },
+    {
+      front: "What is the result of byte + byte?",
+      back: "int. The JVM has no byte/short arithmetic instructions — all sub-int types promote to int before computation. You need an explicit cast to store the result back in a byte."
+    },
+    {
+      front: "How do you safely create a BigDecimal for 0.1?",
+      back: "new BigDecimal(\"0.1\") — use the String constructor. new BigDecimal(0.1) uses the double value, which already has precision errors baked in.",
+      code: "BigDecimal good = new BigDecimal(\"0.1\");\nBigDecimal bad = new BigDecimal(0.1); // 0.10000000000000000555..."
+    },
+    {
+      front: "What happens when you unbox null?",
+      back: "NullPointerException. Integer num = null; int x = num; compiles fine but throws NPE at runtime because it calls null.intValue(). Always null-check before unboxing."
+    },
+    {
+      front: "What does (int) 3.99 return?",
+      back: "3. Narrowing casts TRUNCATE — they never round. (int) 3.99 = 3, (int) -3.99 = -3. For rounding, use Math.round()."
+    },
+    {
+      front: "BigDecimal: equals() vs compareTo()?",
+      back: "equals() compares value AND scale: 1.0 ≠ 1.00. compareTo() compares only value: 1.0 == 1.00 (returns 0). Always use compareTo() == 0 for numeric equality."
+    }
+  ]}
+/>
+
+---
+
+## Key Takeaways
+
+1. **Integer cache trap**: `==` on `Integer` returns `true` for -128 to 127, `false` for anything else. Always use `.equals()` on wrapper types.
+
+2. **Never use `double` for money** — use `BigDecimal` with the **String constructor**. `new BigDecimal(0.1)` is just as wrong as using `double` directly.
+
+3. **`byte + byte = int`** — all sub-int arithmetic promotes to `int`. This is a JVM implementation detail that surprises everyone and is a classic interview question.
+
+4. **Unboxing `null` throws NPE** — whenever a method returns `Integer` instead of `int`, null-check before assigning to a primitive.
+
+5. **Narrowing casts truncate, never round** — `(int) 3.99` is `3`. Integer overflow wraps silently — use `Math.addExact()` to detect it.
